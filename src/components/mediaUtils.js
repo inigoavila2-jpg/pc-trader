@@ -32,7 +32,7 @@ export function dataUrlParts(dataUrl){
   return {mimeType:match[1],data:match[2]};
 }
 
-async function analyzeBuyImage(dataUrl,{mode="single",existingRows=[]}={}){
+export async function analyzeBuyImage(dataUrl,{mode="single",existingRows=[]}={}){
   const ai=await getGeminiVisionClient();
   if(!ai) throw new Error("Gemini API key is not configured");
   const {mimeType,data}=dataUrlParts(dataUrl);

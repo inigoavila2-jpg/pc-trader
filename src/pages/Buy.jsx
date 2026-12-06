@@ -4,6 +4,7 @@ import { Boxes, Banknote, Settings as SettingsIcon, Plus, Trash2, Copy, Wallet, 
 import { fmt, pct, today, uid } from "../data/model.js";
 import { FONT_DISPLAY, FONT_MONO, useTheme, PhotoUpload, Card, Btn, IconBtn, Inp, CategoryPicker, PageHeader, DealBar, Segmented } from "../components/index.js";
 import { CategoryManager } from "../components/CategoryManager.jsx";
+import { analyzeBuyImage } from "../components/mediaUtils.js";
 import { usePersistentState } from "../hooks/appHooks.js";
 import { Inventory } from "./Inventory.jsx";
 import { Builds } from "./Builds.jsx";
