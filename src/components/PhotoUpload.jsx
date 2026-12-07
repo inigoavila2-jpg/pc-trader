@@ -11,10 +11,12 @@ export function PhotoUpload({photoUrl,photoRecordId,onChange,label="Photo",onAna
   const [status,setStatus]=useState("idle");
   const [pasteHint,setPasteHint]=useState(false);
   const inputRef=useRef(null);
+  const fileWorkInProgressRef=useRef(false);
 
   const handleFile=async(file)=>{
-    if(!file)return;
+    if(!file||fileWorkInProgressRef.current)return;
     if(!file.type.startsWith("image/")){setStatus("error");return;}
+    fileWorkInProgressRef.current=true;
     setStatus("compressing");
     try{
       const compressed=await compressImage(file).catch(()=>file);
@@ -42,6 +44,8 @@ export function PhotoUpload({photoUrl,photoRecordId,onChange,label="Photo",onAna
     }catch(err){
       console.error("Photo upload error:",err);
       setStatus("error");
+    }finally{
+      fileWorkInProgressRef.current=false;
     }
   };
 
