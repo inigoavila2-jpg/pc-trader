@@ -4,6 +4,7 @@ import { toolsConfig, SYSTEM_INSTRUCTION } from './config.js';
 import { sendWithRetry, isRateLimitError } from './utils.js';
 import { executeChatTool } from './executeChatTool.js';
 import { ChatboxView } from './ChatboxView.jsx';
+import { clipboardImageToFile, dataUrlParts } from '../mediaUtils.js';
 
 /**
  * AIAgentChatbox — floating AI agent with:
@@ -154,8 +155,7 @@ export function ChatAssistant({
   /* ───────────────────────────────────────────
      IMAGE UPLOAD (for vision input)
   ─────────────────────────────────────────── */
-  const handleImageSelect = async (e) => {
-    const file = e.target.files?.[0];
+  const handleImageFile = (file) => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
@@ -163,6 +163,18 @@ export function ChatAssistant({
       setImagePreview(reader.result);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleImageSelect = (e) => {
+    handleImageFile(e.target.files?.[0]);
+  };
+
+  const handleImagePaste = (e) => {
+    if (sending) return;
+    const file = clipboardImageToFile(e.clipboardData);
+    if (!file) return;
+    e.preventDefault();
+    handleImageFile(file);
   };
 
   /* ───────────────────────────────────────────
@@ -195,8 +207,7 @@ export function ChatAssistant({
       const userParts = [];
       if (turnInput) userParts.push({ text: turnInput });
       if (turnImage) {
-        const base64Data = turnImage.split(',')[1];
-        userParts.push({ inlineData: { mimeType: 'image/jpeg', data: base64Data } });
+        userParts.push({ inlineData: dataUrlParts(turnImage) });
       }
 
       let response;
@@ -277,6 +288,6 @@ export function ChatAssistant({
     );
   }
 
-  return <ChatboxView {...{ open, setOpen, input, setInput, selectedImage, setSelectedImage, imagePreview, setImagePreview, sending, setSending, aiReady, setAiReady, webSearchEnabled, setWebSearchEnabled, pendingMessages, setPendingMessages, chatRef, messagesEndRef, fileInputRef, chatSessionRef, geminiInitializedRef, stateRef, pendingImageRef, messages, formattedHistory, historyLoading, historyError, addMessage, toolsConfig, SYSTEM_INSTRUCTION, initGemini, handleToggleWebSearch, uploadImageToPocketBase, executeTool, handleImageSelect, handleSend, handleKeyPress }}/>;
+  return <ChatboxView {...{ open, setOpen, input, setInput, selectedImage, setSelectedImage, imagePreview, setImagePreview, sending, setSending, aiReady, setAiReady, webSearchEnabled, setWebSearchEnabled, pendingMessages, setPendingMessages, chatRef, messagesEndRef, fileInputRef, chatSessionRef, geminiInitializedRef, stateRef, pendingImageRef, messages, formattedHistory, historyLoading, historyError, addMessage, toolsConfig, SYSTEM_INSTRUCTION, initGemini, handleToggleWebSearch, uploadImageToPocketBase, handleImageSelect, handleImagePaste, handleSend, handleKeyPress }}/>;
 
 }

@@ -6,7 +6,7 @@ import { useTheme } from "../theme.js";
 
 export function ChatboxView(props) {
   const t = useTheme();
-  const { open, setOpen, input, setInput, selectedImage, setSelectedImage, imagePreview, setImagePreview, sending, setSending, aiReady, setAiReady, webSearchEnabled, setWebSearchEnabled, pendingMessages, setPendingMessages, chatRef, messagesEndRef, fileInputRef, chatSessionRef, geminiInitializedRef, stateRef, pendingImageRef, messages, formattedHistory, historyLoading, historyError, addMessage, toolsConfig, SYSTEM_INSTRUCTION, initGemini, handleToggleWebSearch, uploadImageToPocketBase, executeTool, handleImageSelect, handleSend, handleKeyPress } = props;
+  const { open, setOpen, input, setInput, selectedImage, setSelectedImage, imagePreview, setImagePreview, sending, setSending, aiReady, setAiReady, webSearchEnabled, setWebSearchEnabled, pendingMessages, setPendingMessages, chatRef, messagesEndRef, fileInputRef, chatSessionRef, geminiInitializedRef, stateRef, pendingImageRef, messages, formattedHistory, historyLoading, historyError, addMessage, toolsConfig, SYSTEM_INSTRUCTION, initGemini, handleToggleWebSearch, uploadImageToPocketBase, handleImageSelect, handleImagePaste, handleSend, handleKeyPress } = props;
   const displayMessages = [...messages, ...pendingMessages];
 
   return (
@@ -121,20 +121,26 @@ export function ChatboxView(props) {
               style={{ background: t.surface, border: `1px solid ${t.border}`, color: t.textMuted, cursor: sending ? 'not-allowed' : 'pointer', opacity: sending ? 0.5 : 1, minWidth: 44, minHeight: 44, flexShrink: 0, borderRadius: 12, display: 'grid', placeItems: 'center' }}
               title="Attach image"
             ><Camera size={18}/></button>
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyPress={handleKeyPress}
-              disabled={sending || !aiReady}
-              aria-label="Message the AI assistant"
-              placeholder={aiReady ? 'Ask me anything...' : 'Loading...'}
-              style={{
-                flex: 1, background: t.surfaceSunken, border: `1px solid ${t.border}`, borderRadius: 12, color: t.text,
-                padding: '11px 13px', fontSize: 14, resize: 'none', minHeight: 44, maxHeight: 112, fontFamily: 'inherit', lineHeight: 1.45,
-                outline: 'none', opacity: aiReady ? 1 : 0.5,
-              }}
-              rows={2}
-            />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyPress={handleKeyPress}
+                onPaste={handleImagePaste}
+                disabled={sending || !aiReady}
+                aria-label="Message the AI assistant"
+                placeholder={aiReady ? 'Ask me anything...' : 'Loading...'}
+                style={{
+                  width: '100%', boxSizing: 'border-box', background: t.surfaceSunken, border: `1px solid ${t.border}`, borderRadius: 12, color: t.text,
+                  padding: '11px 13px', fontSize: 14, resize: 'none', minHeight: 44, maxHeight: 112, fontFamily: 'inherit', lineHeight: 1.45,
+                  outline: 'none', opacity: aiReady ? 1 : 0.5,
+                }}
+                rows={2}
+              />
+              <div style={{ color: t.textMuted, fontSize: 10, lineHeight: 1.35, padding: '4px 2px 0' }}>
+                Paste an image: Ctrl/Cmd+V · phone: press and hold, then Paste
+              </div>
+            </div>
             <button
               onClick={handleSend}
               disabled={sending || !aiReady || (!input.trim() && !selectedImage)}
