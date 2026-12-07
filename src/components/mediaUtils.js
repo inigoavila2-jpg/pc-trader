@@ -32,6 +32,15 @@ export function dataUrlParts(dataUrl){
   return {mimeType:match[1],data:match[2]};
 }
 
+export function clipboardImageToFile(clipboardData){
+  for(const item of clipboardData?.items||[]){
+    if(item.kind!=="file"||!String(item.type||"").toLowerCase().startsWith("image/")) continue;
+    const file=item.getAsFile();
+    if(file) return file;
+  }
+  return null;
+}
+
 export async function analyzeBuyImage(dataUrl,{mode="single",existingRows=[]}={}){
   const ai=await getGeminiVisionClient();
   if(!ai) throw new Error("Gemini API key is not configured");

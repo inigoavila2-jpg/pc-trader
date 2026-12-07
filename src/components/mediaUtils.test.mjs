@@ -28,3 +28,36 @@ test("bundle photo returns parts and falls back to Other for unknown categories"
   assert.equal(r.purchasePrice, 5000);
   assert.deepEqual([r.parts[0].category, r.parts[0].confidence], ["Other", 1]);
 });
+
+test("clipboardImageToFile returns the first image after non-image items", () => {
+  const image = new File(["image"], "photo.png", { type: "image/png" });
+  const clipboardData = {
+    items: [
+      { kind: "string", type: "text/plain", getAsFile: () => null },
+      { kind: "file", type: "image/png", getAsFile: () => image },
+    ],
+  };
+
+  assert.equal(media.clipboardImageToFile(clipboardData), image);
+});
+
+test("clipboardImageToFile returns null when no image is available", () => {
+  const clipboardData = {
+    items: [{ kind: "file", type: "application/pdf", getAsFile: () => new File(["pdf"], "doc.pdf") }],
+  };
+
+  assert.equal(media.clipboardImageToFile(clipboardData), null);
+  assert.equal(media.clipboardImageToFile(null), null);
+});
+
+test("clipboardImageToFile skips image items that produce no file", () => {
+  const image = new File(["image"], "photo.jpg", { type: "image/jpeg" });
+  const clipboardData = {
+    items: [
+      { kind: "file", type: "image/png", getAsFile: () => null },
+      { kind: "file", type: "image/jpeg", getAsFile: () => image },
+    ],
+  };
+
+  assert.equal(media.clipboardImageToFile(clipboardData), image);
+});
