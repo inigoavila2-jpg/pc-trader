@@ -1,4 +1,13 @@
-import { today, uid, categoryKey, findBuiltInCategory, normalizeAccount, withAccountDelta } from "./model.js";
+import { today, uid, categoryKey, findBuiltInCategory, normalizeAccount, withAccountDelta, formatAppDate, parseAppDate } from "./model.js";
+
+// An expense and its ledger row share one id. Older expenses were saved with different ids, so fall back to matching their fields.
+const actionDate = (value) => { const d = parseAppDate(value); return d ? formatAppDate(d) : today(); };
+const findExpenseTxn = (txns, e) => {
+  const byId = txns.findIndex(t => t.id === e.id);
+  if (byId >= 0) return byId;
+  return txns.findIndex(t => t.type === "EXPENSE" && Number(t.amount) === Number(e.amount) && t.description === e.description
+    && t.date === e.date && normalizeAccount(t.account) === normalizeAccount(e.account));
+};
 
 export function financeReducer(state, action) {
   switch (action.type) {
@@ -80,10 +89,32 @@ export function financeReducer(state, action) {
     case "ADD_EXPENSE": {
           const amount=Number(action.amount||0);
           const account=normalizeAccount(action.account||action.wallet);
-          const txn={id:uid(),type:"EXPENSE",amount,description:action.description,wallet:"business",account,date:today()};
-          const expense={id:uid(),type:"business",amount,description:action.description,date:today(),wallet:"business",account};
+          const id=uid(), category=action.category||"", description=String(action.description||"").trim(), date=actionDate(action.date);
+          const txn={id,type:"EXPENSE",amount,description:description||category||"Expense",wallet:"business",account,date};
+          const expense={id,type:"business",amount,description,category,date,wallet:"business",account};
           const base={...state,expenses:[...(state.expenses||[]),expense],transactions:[txn,...(state.transactions||[])]};
           return withAccountDelta(base,account,-amount);
+        }
+    case "EDIT_EXPENSE": {
+          const old=(state.expenses||[]).find(e=>e.id===action.id);
+          if(!old)return state;
+          const amount=Number(action.amount||0);
+          const account=normalizeAccount(action.account||old.account);
+          const category=action.category||"", description=String(action.description||"").trim(), date=actionDate(action.date);
+          const txns=state.transactions||[];
+          const i=findExpenseTxn(txns,old);
+          const next={...state,
+            expenses:state.expenses.map(e=>e.id===old.id?{...e,amount,account,category,description,date}:e),
+            transactions:txns.map((t,k)=>k===i?{...t,amount,account,date,description:description||category||"Expense"}:t)};
+          return withAccountDelta(withAccountDelta(next,old.account,old.amount),account,-amount);
+        }
+    case "DELETE_EXPENSE": {
+          const old=(state.expenses||[]).find(e=>e.id===action.id);
+          if(!old)return state;
+          const txns=state.transactions||[];
+          const i=findExpenseTxn(txns,old);
+          const next={...state,expenses:state.expenses.filter(e=>e.id!==old.id),transactions:txns.filter((_,k)=>k!==i)};
+          return withAccountDelta(next,old.account,old.amount);
         }
     case "ADD_INCOME": {
           const amount=Number(action.amount||0);

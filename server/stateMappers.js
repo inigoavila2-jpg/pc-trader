@@ -120,6 +120,7 @@ function mapExpenseRow(row) {
     account: row.account || (row.wallet === "personal" ? null : "bank"),
     amount: toCurrencyNumber(row.amount),
     description: row.description || "",
+    category: row.category || "",
     date: row.expense_date || null,
   };
 }

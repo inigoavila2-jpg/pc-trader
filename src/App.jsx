@@ -77,7 +77,7 @@ export default function App() {
   const contentMaxWidth=isDesktop?1120:740;
 
   const pageContent={
-    Dashboard:<Dashboard state={state} dispatch={dispatch} toast={toast} setTab={setTab} openLightbox={openLightbox}/>,
+    Dashboard:<Dashboard state={state} dispatch={dispatch} toast={toast} setTab={setTab} openLightbox={openLightbox} openSpending={()=>jumpTo("History",{view:"spending"})}/>,
     Buy:<Buy state={state} dispatch={dispatch} toast={toast}/>,
     Inventory:<Inventory state={state} dispatch={dispatch} toast={toast} setTab={setTab} openLightbox={openLightbox} jumpRequest={inventoryJump}/>,
     Builds:<Builds state={state} dispatch={dispatch} toast={toast} openLightbox={openLightbox}/>,

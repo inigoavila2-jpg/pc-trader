@@ -66,6 +66,16 @@ async function saveStateToSupabase(state) {
     }
   };
 
+  // If add_expense_category_column.sql has not been run yet, save the expenses without their
+  // category rather than failing after the delete above (which would lose them).
+  const insertExpenses = async (expenseRows) => {
+    const result = await supabase.from("expenses").insert(expenseRows);
+    if (result.error && /category/i.test(result.error.message || "")) {
+      return supabase.from("expenses").insert(expenseRows.map(({ category, ...rest }) => rest));
+    }
+    return result;
+  };
+
   const checkBatch = async (operations) => {
     const results = await Promise.allSettled(
       operations.map(([query, label]) => check(query, label))
@@ -152,6 +162,7 @@ async function saveStateToSupabase(state) {
       (expense.wallet === "personal" ? null : "bank"),
     amount: toCurrencyNumber(expense.amount),
     description: expense.description || null,
+    category: expense.category || null,
     expense_date: normalizeDate(expense.date || new Date()),
   }));
 
@@ -227,7 +238,7 @@ async function saveStateToSupabase(state) {
   await checkBatch([
     ...(buildPartsRows.length ? [[supabase.from("build_parts").insert(buildPartsRows), "Save build parts failed"]] : []),
     ...(salesRows.length ? [[supabase.from("sales").insert(salesRows), "Save sales failed"]] : []),
-    ...(expensesRows.length ? [[supabase.from("expenses").insert(expensesRows), "Save expenses failed"]] : []),
+    ...(expensesRows.length ? [[insertExpenses(expensesRows), "Save expenses failed"]] : []),
     ...(transactionsRows.length ? [[supabase.from("transactions").insert(transactionsRows), "Save transactions failed"]] : []),
     ...(quickNotesRows.length ? [[supabase.from("quick_notes").insert(quickNotesRows), "Save notes failed"]] : []),
     ...(categoriesRows.length ? [[supabase.from("custom_categories").insert(categoriesRows), "Save categories failed"]] : []),

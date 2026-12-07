@@ -4,7 +4,16 @@
 export const CURRENCY = "₱";
 export const fmt = (n) => `${CURRENCY}${Number(n).toLocaleString("en-PH",{minimumFractionDigits:0,maximumFractionDigits:0})}`;
 export const pct = (n) => `${(n*100).toFixed(1)}%`;
-export const today = () => new Date().toLocaleDateString("en-PH",{year:"numeric",month:"short",day:"numeric"});
+export const formatAppDate = (date) => date.toLocaleDateString("en-PH",{year:"numeric",month:"short",day:"numeric"});
+export const today = () => formatAppDate(new Date());
+// Dates arrive as "2026-12-06" (database, date inputs) or "Dec 6, 2026" (typed by the app): read both as local dates.
+export const parseAppDate = (value) => {
+  if (!value) return null;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  const d = iso ? new Date(+iso[1], +iso[2] - 1, +iso[3]) : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+export const EXPENSE_CATEGORIES = ["Transport", "Food", "Tools", "Supplies", "Fees", "Other"];
 export const LEGACY_PREMIUM_LIGHT_COLORS = {
   bg:"#F4F2ED", bgElevated:"#FCFBF8", surface:"#FFFFFF", surfaceSunken:"#F0EEE8", surfaceHover:"#EAE7DF",
   border:"#DED9CE", borderStrong:"#C7BFAF", text:"#252821", textMuted:"#596158", textFaint:"#70766D",
@@ -116,7 +125,7 @@ export function normalizeCategoryRegistry(state){
 }
 
 export const SNAPSHOT_ACTIONS = new Set([
-  'ADD_BUNDLE','ADD_PARTS','UPDATE_PART','SELL','ADD_EXPENSE','ADD_INCOME','TRANSFER_FUNDS',
+  'ADD_BUNDLE','ADD_PARTS','UPDATE_PART','SELL','ADD_EXPENSE','EDIT_EXPENSE','DELETE_EXPENSE','ADD_INCOME','TRANSFER_FUNDS',
   'UPDATE_LIQUID_CASH','UNDO_SALE','DELETE_SALE','DELETE_PART','DUPLICATE_PART','DELETE_BUILD',
   'DELETE_BUNDLE','MARK_DEFECTIVE'
 ]);

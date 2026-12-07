@@ -5,7 +5,7 @@ import { useTheme } from "../../components/index.js";
 export function useHistoryModel(props) {
   const { state, dispatch, toast, openLightbox, jumpRequest } = props;
   const t=useTheme();
-  const [view,setView]=useState("transactions"); // "transactions" | "partTimeline" | "ledger"
+  const [view,setView]=useState("transactions"); // "transactions" | "partTimeline" | "ledger" | "spending"
   const [walletFilter,setWalletFilter]=useState("all");
   const [sel,setSel]=useState("");
   const [search,setSearch]=useState("");
@@ -14,8 +14,8 @@ export function useHistoryModel(props) {
   const [dateTo,setDateTo]=useState("");
   useEffect(()=>{
     if(jumpRequest){
-      setView("transactions");
-      setSearch(jumpRequest.query);
+      setView(jumpRequest.view||"transactions");
+      setSearch(jumpRequest.query||"");
       setTypeFilter("all");
     }
   },[jumpRequest]);

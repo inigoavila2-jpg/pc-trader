@@ -1,7 +1,8 @@
 
 
-import { Wrench, Banknote, History as HistoryIcon, Search, Plus, Minus, ArrowLeftRight, Wallet, User, ClipboardList, StickyNote, Monitor, FileDown, ArrowDownUp, CalendarDays, SlidersHorizontal } from "lucide-react";
+import { Wrench, Banknote, History as HistoryIcon, Search, Plus, Minus, ArrowLeftRight, Wallet, User, ClipboardList, StickyNote, Monitor, FileDown, ArrowDownUp, CalendarDays, SlidersHorizontal, PieChart } from "lucide-react";
 import { fmt, accountLabel } from "../../data/model.js";
+import { SpendingView } from "./SpendingView.jsx";
 import { FONT_DISPLAY, FONT_BODY, FONT_MONO, StatusBadge, PhotoThumb, ConfirmModal, Card, Btn, Inp, Sel, StatBox, PageHeader, Segmented, STATUS_COLOR_KEY, TransactionDetailSheet, EditSaleModal, ReturnReasonModal } from "../../components/index.js";
 
 export function HistoryContent({model}) {
@@ -48,10 +49,12 @@ export function HistoryContent({model}) {
       </div>
 
       <Segmented ariaLabel="History view" value={view} onChange={setView} options={[
-        ["transactions","Sales history",ClipboardList],["partTimeline","Part timeline",HistoryIcon],["ledger","Cash ledger",Banknote],
+        ["transactions","Sales history",ClipboardList],["partTimeline","Part timeline",HistoryIcon],["ledger","Cash ledger",Banknote],["spending","Spending",PieChart],
       ]}/>
 
-      {view==="partTimeline"?(
+      {view==="spending"?(
+        <SpendingView state={state} dispatch={dispatch} toast={toast}/>
+      ):view==="partTimeline"?(
         <>
           <Sel label="Select part" value={sel} onChange={e=>setSel(e.target.value)}>
             <option value="">— choose a part —</option>

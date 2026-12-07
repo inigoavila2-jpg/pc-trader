@@ -1,6 +1,6 @@
 
 
-import { Boxes, Banknote, Plus, Minus, AlertTriangle, ArrowLeftRight, TrendingUp } from "lucide-react";
+import { Boxes, Banknote, Plus, Minus, AlertTriangle, ArrowLeftRight, TrendingUp, PieChart } from "lucide-react";
 import { fmt, pct } from "../../data/model.js";
 import { FONT_MONO, AnimNum, Card, Btn, SectionHeader, PageHeader, HeroNumber, PeriodSwitch, KPICard, CapitalFlowDiagram, NetWorthHistoryChart } from "../../components/index.js";
 import { isNetWorthNegative } from "../../components/netWorthTone.mjs";
@@ -17,6 +17,7 @@ export function DashboardTop({model}) {
               <Btn small variant="ghost" icon={ArrowLeftRight} onClick={()=>setTransferring(true)}>Transfer</Btn>
               <Btn small variant="ghost" icon={Plus} onClick={()=>setAddingIncome(true)}>Income</Btn>
               <Btn small variant="ghost" icon={Minus} onClick={()=>setAddingExpense(true)}>Expense</Btn>
+               <Btn small variant="ghost" icon={PieChart} onClick={model.openSpending}>Spending</Btn>
             </div>
           }/>
         <PeriodSwitch period={period} setPeriod={setPeriod}/>
