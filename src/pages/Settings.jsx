@@ -116,7 +116,7 @@ export function Settings({state,dispatch,toast,theme,setTheme,themeColors,themeP
   };
 
   const clearData=()=>{
-    fetch("/data",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(initialState)})
+    fetch("/data",{method:"POST",headers:{"Content-Type":"application/json","X-PC-Trader-Intent":"CLEAR_ALL_DATA"},body:JSON.stringify(initialState)})
       .then(r=>{if(!r.ok)throw new Error(`Server returned ${r.status}`);window.location.reload();})
       .catch(()=>toast("Failed to clear data — check server connection","error"));
   };
@@ -167,7 +167,7 @@ export function Settings({state,dispatch,toast,theme,setTheme,themeColors,themeP
     setRestoring(true);
     try{
       saveBackup(state);
-      const response=await fetch("/data",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(restoreTarget.state)});
+      const response=await fetch("/data",{method:"POST",headers:{"Content-Type":"application/json","X-PC-Trader-Intent":"RESTORE_BACKUP"},body:JSON.stringify(restoreTarget.state)});
       if(!response.ok)throw new Error(`Server returned ${response.status}`);
       toast("Backup restored. Reloading your saved version.","success");
       window.location.reload();

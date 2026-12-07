@@ -29,7 +29,9 @@ function registerDataRoutes(app) {
         throw new Error("Supabase client not configured.");
       }
 
-      await saveStateToSupabase(req.body);
+      await saveStateToSupabase(req.body, {
+        intent: req.get("x-pc-trader-intent"),
+      });
 
       console.log("POST /data saved successfully");
       res.json({ ok: true });

@@ -8,6 +8,8 @@ export function useAppData() {
   const [saveStatus,setSaveStatus]=useState("idle"); // idle | saving | error
   const saveTimer=useRef(null);
   const hasLoaded=useRef(false);
+  const pendingSaveIntent=useRef(null);
+  const saveIntentVersion=useRef(0);
   // Theme edits originate on one device; ordinary data writes from another device must not
   // overwrite that shared palette with stale theme values. Incoming theme sync updates also
   // must not trigger an unnecessary full-state POST back to the server.
@@ -107,6 +109,10 @@ export function useAppData() {
   },[]);
 
   const dispatch=useCallback(action=>{
+    if(action?.type==="DELETE_EXPENSE"){
+      pendingSaveIntent.current=action.type;
+      saveIntentVersion.current++;
+    }
     if(["SET_THEME_MODE","SET_ACTIVE_THEME_SLOT","SAVE_THEME_PALETTE_SLOT"].includes(action?.type)){
       themeWritePending.current=true;
     }
@@ -129,6 +135,8 @@ export function useAppData() {
     clearTimeout(saveTimer.current);
     saveTimer.current=setTimeout(async()=>{
       setSaveStatus("saving");
+      const saveIntent=pendingSaveIntent.current;
+      const intentVersion=saveIntentVersion.current;
       try{
         let payload=state;
         if(!themeWritePending.current){
@@ -149,11 +157,15 @@ export function useAppData() {
         }
         const response=await fetch("/data",{
           method:"POST",
-          headers:{"Content-Type":"application/json"},
+          headers:{
+            "Content-Type":"application/json",
+            ...(saveIntent?{"X-PC-Trader-Intent":saveIntent}:{}),
+          },
           body:JSON.stringify(payload),
         });
         if(!response.ok)throw new Error(`Server returned ${response.status}`);
         setSaveStatus("idle");
+        if(saveIntentVersion.current===intentVersion)pendingSaveIntent.current=null;
         if(themeWritePending.current)themeWritePending.current=false;
       }catch(err){
         console.error("Failed to save data:",err);

@@ -1,12 +1,57 @@
 const { supabase } = require("./config");
 const { defaultState, normalizeDate, toCurrencyNumber, mapBundleRow, mapPartRow, mapBuildRow, mapSaleRow, mapExpenseRow, mapTransactionRow, mapQuickNoteRow, mapCategoryRow } = require("./stateMappers");
 
-async function saveStateToSupabase(state) {
+async function saveStateToSupabase(state, { intent } = {}) {
   if (!supabase) {
     throw new Error("Supabase is not configured.");
   }
 
   const rows = state || defaultState;
+  const financialTableIntents = {
+    sales: ["CLEAR_ALL_DATA", "RESTORE_BACKUP"],
+    expenses: ["CLEAR_ALL_DATA", "RESTORE_BACKUP", "DELETE_EXPENSE"],
+    transactions: ["CLEAR_ALL_DATA", "RESTORE_BACKUP", "DELETE_EXPENSE"],
+  };
+  const readFinancialIds = async (table) => {
+    let ids = [];
+    let expectedCount;
+    do {
+      const { count, data, error } = await supabase
+        .from(table)
+        .select("id", { count: "exact" })
+        .range(ids.length, ids.length + 999);
+      if (error) {
+        throw new Error(`Could not verify existing ${table} before save: ${error.message}`);
+      }
+      if (!Number.isInteger(count) || !Array.isArray(data)) {
+        throw new Error(`Could not verify existing ${table} before save: row IDs unavailable.`);
+      }
+      if (expectedCount !== undefined && count !== expectedCount) {
+        throw new Error(`Could not verify existing ${table} before save: row count changed.`);
+      }
+      expectedCount = count;
+      if (data.length === 0 && ids.length < expectedCount) {
+        throw new Error(`Could not verify existing ${table} before save: incomplete row list.`);
+      }
+      ids = ids.concat(data.map(({ id }) => id));
+    } while (ids.length < expectedCount);
+    return ids;
+  };
+  await Promise.all(
+    Object.entries(financialTableIntents).map(async ([table, allowedIntents]) => {
+      const existingIds = await readFinancialIds(table);
+      const incomingRows = Array.isArray(rows[table]) ? rows[table] : [];
+      const incomingIds = new Set(incomingRows.map(({ id }) => String(id)));
+      const missingCount = existingIds.filter((id) => !incomingIds.has(String(id))).length;
+      const isExpenseDeletion = intent === "DELETE_EXPENSE" && allowedIntents.includes(intent);
+      const canReduce = allowedIntents.includes(intent)
+        && (!isExpenseDeletion || missingCount <= 1);
+      if (missingCount > 0 && !canReduce) {
+        const detail = existingIds.length > incomingRows.length ? "fewer rows" : "missing rows";
+        throw new Error(`Refusing to overwrite existing ${table} with ${detail}.`);
+      }
+    })
+  );
 
   const settingsRows = {
     id: 1,
