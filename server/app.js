@@ -4,6 +4,7 @@ const path = require("path");
 const { FRONTEND_URL } = require("./config");
 const { registerDataRoutes } = require("./routes/dataRoutes");
 const { registerPhotoRoutes } = require("./routes/photoRoutes");
+const { registerBackupRoutes } = require("./routes/backupRoutes");
 
 const app = express();
 app.use(express.json({ limit: "5mb" }));
@@ -14,6 +15,7 @@ app.use(cors({
 
 registerDataRoutes(app);
 registerPhotoRoutes(app);
+registerBackupRoutes(app);
 
 const distDir = path.join(__dirname, "..", "dist");
 app.use(express.static(distDir));

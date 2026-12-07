@@ -1,6 +1,6 @@
 const STORAGE_KEY = "pc-trader-backup-history-v1";
 const MAX_BACKUPS = 20;
-const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES = 300 * 1024 * 1024;
 const MAX_BACKUP_JSON_BYTES = 50 * 1024 * 1024;
 
 export function readBackups() {
@@ -37,7 +37,7 @@ export async function downloadBackup(backup) {
 
 export async function readBackupArchive(file) {
   if (!file?.name?.toLowerCase().endsWith(".zip")) throw new Error("Choose a .zip backup file.");
-  if (file.size > MAX_ARCHIVE_BYTES) throw new Error("This ZIP is larger than the 25 MB import limit.");
+  if (file.size > MAX_ARCHIVE_BYTES) throw new Error("This ZIP is larger than the 300 MB import limit.");
   const JSZip = (await import("jszip")).default;
   const archive = await JSZip.loadAsync(file, { checkCRC32: true });
   const entry = archive.file("pc-trader-backup.json");
@@ -52,4 +52,15 @@ export async function readBackupArchive(file) {
   }
   if (!isValidBackup(backup)) throw new Error("The ZIP does not contain valid PC Trader data.");
   return backup;
+}
+
+export async function downloadFullBackup() {
+  const response = await fetch("/backup", { cache: "no-store" });
+  if (!response.ok) {
+    let message = `Server error (${response.status})`;
+    try { message = (await response.json()).error || message; } catch { /* keep the status message */ }
+    throw new Error(message);
+  }
+  const summary = JSON.parse(response.headers.get("X-Backup-Summary") || "{}");
+  return { blob: await response.blob(), summary };
 }

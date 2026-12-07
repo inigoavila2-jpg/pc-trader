@@ -77,3 +77,4 @@ export { SyncStatus } from "./SyncStatus.jsx";
 export { LoadingScreen } from "./LoadingScreen.jsx";
 export { ErrorScreen } from "./ErrorScreen.jsx";
 export { AIAgentChatbox } from "./AIAgentChatbox.jsx";
+export { FullBackupCard } from "./FullBackupCard.jsx";

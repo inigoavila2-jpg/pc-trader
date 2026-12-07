@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { Check, Trash2, AlertTriangle, Wallet, Sun, Moon, Undo2, Tag, SlidersHorizontal, History, HardDriveDownload, RotateCcw, Download, Upload } from "lucide-react";
 import { fmt, initialState } from "../data/model.js";
 import { readBackups, saveBackup, downloadBackup, readBackupArchive } from "../data/backups.js";
-import { THEME, THEME_COLOR_FIELDS, normalizeHex, FONT_MONO, useTheme, ConfirmModal, Card, Btn, Inp, SectionHeader, PageHeader, Segmented } from "../components/index.js";
+import { THEME, THEME_COLOR_FIELDS, normalizeHex, FONT_MONO, useTheme, ConfirmModal, Card, Btn, Inp, SectionHeader, PageHeader, Segmented, FullBackupCard } from "../components/index.js";
 import { Sell } from "./Sell.jsx";
 
 export function Settings({state,dispatch,toast,theme,setTheme,themeColors,themePreviewColors,setThemePreviewColors}) {
@@ -282,9 +282,10 @@ export function Settings({state,dispatch,toast,theme,setTheme,themeColors,themeP
         <SectionHeader icon={History} title="Backup history" sub="Dated restore points saved in this browser on this device." action={
           <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
             <Btn small variant="ghost" icon={HardDriveDownload} onClick={createBackup}>Save restore point</Btn>
-            <Btn small icon={Download} onClick={downloadCurrentBackup}>Download ZIP</Btn>
+            <Btn small icon={Download} onClick={downloadCurrentBackup}>Data-only ZIP</Btn>
           </div>
         }/>
+        <FullBackupCard toast={toast}/>
         <input ref={backupFileInput} type="file" accept=".zip,application/zip" aria-label="Choose a PC Trader ZIP backup"
           onChange={event=>importBackupFile(event.target.files?.[0])} style={{display:"none"}}/>
         <div onDragOver={event=>{event.preventDefault();setDraggingBackup(true);}} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget))setDraggingBackup(false);}}
@@ -292,7 +293,7 @@ export function Settings({state,dispatch,toast,theme,setTheme,themeColors,themeP
           style={{border:`1px dashed ${draggingBackup?t.accent:t.borderStrong}`,borderRadius:11,padding:"16px 14px",marginBottom:14,textAlign:"center",background:draggingBackup?t.accentSoft:t.surfaceSunken,transition:"background 0.15s,border-color 0.15s"}}>
           <Upload size={18} color={t.accent} aria-hidden="true" style={{marginBottom:5}}/>
           <div style={{fontSize:13,fontWeight:600,color:t.text}}>{draggingBackup?"Drop the ZIP backup here":"Restore from a downloaded ZIP"}</div>
-          <div style={{fontSize:11.5,color:t.textMuted,margin:"4px 0 9px"}}>Drop a PC Trader backup here, or choose the file. ZIP files up to 25 MB.</div>
+          <div style={{fontSize:11.5,color:t.textMuted,margin:"4px 0 9px"}}>Drop a PC Trader backup here, or choose the file. ZIP files up to 300 MB.</div>
           <Btn small variant="ghost" onClick={()=>backupFileInput.current?.click()}>Choose ZIP file</Btn>
         </div>
         {backups.length===0?<div style={{fontSize:13,color:t.textMuted,lineHeight:1.5}}>No backups yet. Save one now to create your first restore point.</div>:(
