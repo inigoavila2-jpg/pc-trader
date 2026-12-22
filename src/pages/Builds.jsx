@@ -104,8 +104,6 @@ export function Builds({state,dispatch,toast,openLightbox}) {
 
       <PageHeader title="Builds" sub="Group parts into a sellable PC." action={!creating&&<Btn icon={Plus} onClick={()=>{setAttemptedSave(false);setCreating(true);}}>New build</Btn>}/>
 
-      {!creating&&<BuildPlanner state={state} dispatch={dispatch} toast={toast}/>}
-
       {creating&&(
         <Card>
           <div style={{fontWeight:700,fontSize:13.5,color:t.text,marginBottom:14,fontFamily:FONT_DISPLAY}}>New build</div>
@@ -156,52 +154,68 @@ export function Builds({state,dispatch,toast,openLightbox}) {
       ):visibleBuilds.length===0&&!creating?(
         <Card style={{textAlign:"center",padding:28}}><div style={{color:t.text,fontWeight:600}}>No builds match “{buildSearch}”.</div><Btn small variant="ghost" onClick={()=>setBuildSearch("")} style={{marginTop:10}}>Clear search</Btn></Card>
       ):(
-        <div style={{display:"flex",flexDirection:"column",gap:14}}>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(min(100%, 310px), 1fr))",gap:16,alignItems:"stretch"}}>
           {visibleBuilds.map(build=>{
             const bp=state.parts.filter(p=>build.partIds.includes(p.id));
             const cost=bp.reduce((s,p)=>s+p.allocatedCost,0);
             const market=bp.reduce((s,p)=>s+p.marketValue,0);
+            const estProfit=market-cost;
+            const CORE_ORDER=["CPU","GPU","Motherboard","RAM","Storage","PSU","Case","Cooler"];
+            const sorted=[...bp].sort((a,b)=>{
+              const ai=CORE_ORDER.indexOf(a.category), bi=CORE_ORDER.indexOf(b.category);
+              return (ai===-1?99:ai)-(bi===-1?99:bi);
+            });
+            const preview=sorted.slice(0,4);
+            const extra=sorted.length-preview.length;
             return (
-              <Card key={build.id} style={{padding:0,overflow:"hidden"}}>
-                {/* Photo + header open the detail sheet; this is a real <button> so it's keyboard-
-                    reachable, which means the quick actions below must be siblings, not nested
-                    inside it — a button can't legally contain another button. */}
+              <Card key={build.id} style={{padding:0,overflow:"hidden",display:"flex",flexDirection:"column",height:"100%"}}>
+                {/* Photo + header open the detail sheet; keep quick actions as siblings (no nested buttons). */}
                 <button onClick={()=>setViewingBuild(build)} aria-label={`${build.name}, ${bp.length} parts, ${fmt(cost)}`} className="bl-focusable"
                   style={{display:"block",width:"100%",textAlign:"left",background:"none",border:"none",padding:0,margin:0,cursor:"pointer",font:"inherit"}}>
-                  <div style={{width:"100%",aspectRatio:"16/9",background:t.surfaceSunken,display:"flex",alignItems:"center",justifyContent:"center",borderBottom:`1px solid ${t.border}`}}>
+                  <div style={{position:"relative",width:"100%",aspectRatio:"4/3",background:t.surfaceSunken,display:"flex",alignItems:"center",justifyContent:"center",borderBottom:`1px solid ${t.border}`,overflow:"hidden"}}>
                     {build.photoUrl?(
-                      <img src={build.photoUrl} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>
+                      <img src={build.photoUrl} alt={build.name} style={{width:"100%",height:"100%",objectFit:"contain",display:"block"}}/>
                     ):(
-                      <Monitor size={34} strokeWidth={1.5} color={t.textFaint}/>
+                      <Monitor size={36} strokeWidth={1.4} color={t.textFaint}/>
                     )}
+                    <span style={{position:"absolute",top:10,left:10,background:"rgba(9,9,11,0.72)",color:"#f4f4f5",backdropFilter:"blur(6px)",fontSize:11,fontWeight:600,padding:"3px 9px",borderRadius:99,border:"1px solid rgba(255,255,255,0.12)"}}>
+                      {bp.length} part{bp.length===1?"":"s"}
+                    </span>
                   </div>
-                  <div style={{padding:"16px 16px 0"}}>
+                  <div style={{padding:"14px 16px 0"}}>
                     <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10}}>
-                      <div><div style={{color:t.text,fontWeight:700,fontSize:15,fontFamily:FONT_DISPLAY}}>{build.name}</div>
-                        <div style={{color:t.textMuted,fontSize:11.5,marginTop:2}}>{build.date} · {bp.length} parts</div></div>
+                      <div style={{minWidth:0}}>
+                        <div style={{color:t.text,fontWeight:700,fontSize:15.5,fontFamily:FONT_DISPLAY,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{build.name}</div>
+                        <div style={{color:t.textMuted,fontSize:11.5,marginTop:2}}>{build.date}</div>
+                      </div>
                       <div style={{textAlign:"right",flexShrink:0}}>
-                        <div style={{fontFamily:FONT_MONO,fontWeight:700,color:t.text}}>{fmt(cost)}</div>
-                        <div style={{fontSize:10,color:t.textFaint}}>market {fmt(market)}</div>
+                        <div style={{fontFamily:FONT_MONO,fontWeight:700,fontSize:15,color:t.text}}>{fmt(cost)}</div>
+                        <div style={{fontSize:11,color:estProfit>=0?t.positive:t.negative,fontFamily:FONT_MONO,marginTop:1}}>
+                          mkt {fmt(market)}
+                        </div>
                       </div>
                     </div>
                   </div>
                 </button>
 
-                <div style={{padding:"12px 16px 16px"}}>
-                  <div style={{display:"flex",gap:8,marginBottom:12}}>
-                    <Btn small variant="ghost" icon={Pencil} onClick={()=>setEditingBuild(build)} style={{flex:1}}>Edit parts</Btn>
-                    <Btn small variant="ghost" icon={Receipt} onClick={()=>setReceiptPromptBuild(build)} style={{flex:1}}>Make a receipt</Btn>
+                <div style={{padding:"12px 16px 14px",display:"flex",flexDirection:"column",gap:12,flex:1}}>
+                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:12,minHeight:78}}>
+                    {preview.map(p=>(
+                      <div key={p.id} style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
+                        <span style={{color:t.textFaint,fontSize:10.5,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.03em",width:42,flexShrink:0}}>
+                          {p.category==="Motherboard"?"Mobo":p.category==="Storage"?"Disk":p.category}
+                        </span>
+                        <span style={{color:t.text,flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name}</span>
+                      </div>
+                    ))}
+                    {extra>0&&(
+                      <div style={{color:t.textMuted,fontSize:11,marginTop:1}}>+{extra} more part{extra===1?"":"s"} · tap card to view all</div>
+                    )}
                   </div>
 
-                  <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
-                    {bp.map(p=>(
-                      <span key={p.id} style={{display:"inline-flex",alignItems:"center",gap:5,background:t.surfaceHover,border:`1px solid ${t.border}`,
-                        borderRadius:99,fontSize:11,padding:"4px 10px",color:t.textMuted}}>
-                        <span style={{color:t.accent,fontWeight:600}}>{p.category}</span>
-                        <span style={{color:t.text}}>{p.name}</span>
-                        <span style={{color:t.textFaint}}>{fmt(p.allocatedCost)}</span>
-                      </span>
-                    ))}
+                  <div style={{display:"flex",gap:8,marginTop:"auto",paddingTop:10,borderTop:`1px solid ${t.border}`}}>
+                    <Btn small variant="ghost" icon={Pencil} onClick={()=>setEditingBuild(build)} style={{flex:1}}>Edit parts</Btn>
+                    <Btn small variant="ghost" icon={Receipt} onClick={()=>setReceiptPromptBuild(build)} style={{flex:1}}>Receipt</Btn>
                   </div>
                 </div>
               </Card>
@@ -209,6 +223,8 @@ export function Builds({state,dispatch,toast,openLightbox}) {
           })}
         </div>
       )}
+
+      {!creating&&<BuildPlanner state={state} dispatch={dispatch} toast={toast}/>}
     </div>
   );
 }
