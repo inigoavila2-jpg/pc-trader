@@ -30,7 +30,7 @@ export function ChatboxView(props) {
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div className="chat-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px', borderBottom: `1px solid ${t.border}`, flexShrink: 0 }}>
+          <div className="chat-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px', borderBottom: `1px solid ${t.border}`, flexShrink: 0, background: t.bgElevated, zIndex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
               <div aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 13, display: 'grid', placeItems: 'center', background: t.accentSoft, color: t.accent, border: `1px solid ${t.accentSoftBorder}` }}><Sparkles size={19}/></div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -132,7 +132,7 @@ export function ChatboxView(props) {
                 placeholder={aiReady ? 'Ask me anything...' : 'Loading...'}
                 style={{
                   width: '100%', boxSizing: 'border-box', background: t.surfaceSunken, border: `1px solid ${t.border}`, borderRadius: 12, color: t.text,
-                  padding: '11px 13px', fontSize: 14, resize: 'none', minHeight: 44, maxHeight: 112, fontFamily: 'inherit', lineHeight: 1.45,
+                  padding: '11px 13px', fontSize: 16, resize: 'none', minHeight: 44, maxHeight: 112, fontFamily: 'inherit', lineHeight: 1.45,
                   outline: 'none', opacity: aiReady ? 1 : 0.5,
                 }}
                 rows={2}
@@ -159,8 +159,9 @@ export function ChatboxView(props) {
       )}
 
       <style>{`
-        .chat-panel { overflow: hidden; }
+        .chat-panel { overflow: hidden; overscroll-behavior: contain; }
         .chat-messages { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+        .chat-composer textarea { font-size: 16px !important; }
         .chat-composer textarea:focus { border-color: #a78bfa !important; box-shadow: 0 0 0 2px rgba(167,139,250,.28); }
         .chat-suggestion { transition: background .15s ease, border-color .15s ease, transform .15s ease; }
         .chat-suggestion:hover { background: ${t.surfaceHover} !important; border-color: ${t.borderStrong} !important; transform: translateY(-1px); }

@@ -90,12 +90,13 @@ export function BuildPlanner({state,dispatch,toast}) {
           {record.rows.length>0&&(
             <div>
               <div style={{fontWeight:700,fontSize:13,color:t.text,marginBottom:6}}>Builds you sold, versus their parts</div>
-              {record.rows.slice(0,6).map(r=>(
-                <div key={r.name+r.salePrice} style={{display:"flex",justifyContent:"space-between",gap:10,fontSize:12.5,padding:"6px 0",borderTop:`1px solid ${t.border}`,color:t.text}}>
+              {record.rows.slice(0,6).map((r,i)=>(
+                <div key={`${r.name}-${r.salePrice}-${i}`} style={{display:"flex",justifyContent:"space-between",gap:10,fontSize:12.5,padding:"6px 0",borderTop:`1px solid ${t.border}`,color:t.text}}>
                   <span>{r.name}</span>
                   <span style={{fontFamily:FONT_MONO,whiteSpace:"nowrap",color:r.uplift>=0?t.positive:t.negative}}>{signed(r.uplift)} <span style={{color:t.textMuted}}>({fmt(r.salePrice)})</span></span>
                 </div>
               ))}
+              {record.rows.length>6&&<div style={{...muted,fontSize:12,marginTop:4}}>and {record.rows.length-6} more.</div>}
             </div>
           )}
         </div>
