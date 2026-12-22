@@ -172,9 +172,9 @@ export function Builds({state,dispatch,toast,openLightbox}) {
                 {/* Photo + header open the detail sheet; keep quick actions as siblings (no nested buttons). */}
                 <button onClick={()=>setViewingBuild(build)} aria-label={`${build.name}, ${bp.length} parts, ${fmt(cost)}`} className="bl-focusable"
                   style={{display:"block",width:"100%",textAlign:"left",background:"none",border:"none",padding:0,margin:0,cursor:"pointer",font:"inherit"}}>
-                  <div style={{position:"relative",width:"100%",aspectRatio:"4/3",background:t.surfaceSunken,display:"flex",alignItems:"center",justifyContent:"center",borderBottom:`1px solid ${t.border}`,overflow:"hidden"}}>
+                  <div style={{position:"relative",width:"100%",aspectRatio:"4/5",background:t.surfaceSunken,display:"flex",alignItems:"center",justifyContent:"center",borderBottom:`1px solid ${t.border}`,overflow:"hidden"}}>
                     {build.photoUrl?(
-                      <img src={build.photoUrl} alt={build.name} style={{width:"100%",height:"100%",objectFit:"contain",display:"block"}}/>
+                      <img src={build.photoUrl} alt={build.name} style={{width:"100%",height:"100%",objectFit:"cover",objectPosition:"center",display:"block"}}/>
                     ):(
                       <Monitor size={36} strokeWidth={1.4} color={t.textFaint}/>
                     )}
