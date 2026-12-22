@@ -159,7 +159,7 @@ function mapCategoryRow(row) {
   return {
     id: row.id,
     name: row.name || "",
-    domain: row.domain || "pc_part",
+    domain: row.domain === "general_asset" || row.domain === "general" ? "general" : "pc_part",
   };
 }
 

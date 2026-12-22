@@ -248,7 +248,7 @@ async function saveStateToSupabase(state, { intent } = {}) {
       return {
         id: category.id || `cat_${slug || "custom"}`,
         name,
-        domain: category.domain || "pc_part",
+        domain: category.domain === "general" || category.domain === "general_asset" ? "general_asset" : "pc_part",
         created_at: normalizeDate(new Date()),
       };
     });
