@@ -200,7 +200,7 @@ export default function App() {
                   const Icon=TAB_ICON[name];
                   const active=tab===name;
                   return (
-                    <button key={name} type="button" aria-current={active?"page":undefined} onClick={()=>{setTab(name);setMobileMoreOpen(false);}} className="bl-focusable" style={{
+                    <button key={name} type="button" aria-current={active?"page":undefined} onClick={()=>setTab(name)} className="bl-focusable" style={{
                       display:"flex",alignItems:"center",justifyContent:"center",gap:6,padding:"10px 12px",fontSize:12,fontWeight:600,border:"none",cursor:"pointer",background:"none",
                       whiteSpace:"nowrap",transition:"color 0.15s",flexShrink:0,fontFamily:FONT_BODY,minHeight:48,scrollSnapAlign:"start",
                       color:active?t.accent:t.textMuted,

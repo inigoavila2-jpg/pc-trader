@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { X, Plus, Pencil, Receipt, Monitor, Search } from "lucide-react";
 import { fmt, today, uid, CATEGORIES, categoryKey, domainOf } from "../data/model.js";
-import { FONT_DISPLAY, FONT_MONO, useTheme, PhotoUpload, PhotoThumb, ConfirmModal, Card, Btn, IconBtn, Inp, PageHeader, CategoryPartPicker, EditBuildPartsModal, ReceiptPricePromptModal, BuildDetailSheet, ReceiptModal } from "../components/index.js";
+import { FONT_DISPLAY, FONT_MONO, useTheme, PhotoUpload, PhotoThumb, ConfirmModal, Card, Btn, IconBtn, Inp, PageHeader, BuildPlanner, CategoryPartPicker, EditBuildPartsModal, ReceiptPricePromptModal, BuildDetailSheet, ReceiptModal } from "../components/index.js";
 
 export function Builds({state,dispatch,toast,openLightbox}) {
   const t=useTheme();
@@ -103,6 +103,8 @@ export function Builds({state,dispatch,toast,openLightbox}) {
       )}
 
       <PageHeader title="Builds" sub="Group parts into a sellable PC." action={!creating&&<Btn icon={Plus} onClick={()=>{setAttemptedSave(false);setCreating(true);}}>New build</Btn>}/>
+
+      {!creating&&<BuildPlanner state={state} dispatch={dispatch} toast={toast}/>}
 
       {creating&&(
         <Card>

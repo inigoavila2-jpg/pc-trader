@@ -1,8 +1,9 @@
 
 
-import { Wrench, Banknote, History as HistoryIcon, Search, Plus, Minus, ArrowLeftRight, Wallet, User, ClipboardList, StickyNote, Monitor, FileDown, ArrowDownUp, CalendarDays, SlidersHorizontal, PieChart } from "lucide-react";
+import { Wrench, Banknote, History as HistoryIcon, Search, Plus, Minus, ArrowLeftRight, Wallet, User, ClipboardList, StickyNote, Monitor, FileDown, ArrowDownUp, CalendarDays, SlidersHorizontal, PieChart, Undo2 } from "lucide-react";
 import { fmt, accountLabel } from "../../data/model.js";
 import { SpendingView } from "./SpendingView.jsx";
+import { ReturnsView } from "./ReturnsView.jsx";
 import { FONT_DISPLAY, FONT_BODY, FONT_MONO, StatusBadge, PhotoThumb, ConfirmModal, Card, Btn, Inp, Sel, StatBox, PageHeader, Segmented, STATUS_COLOR_KEY, TransactionDetailSheet, EditSaleModal, ReturnReasonModal } from "../../components/index.js";
 
 export function HistoryContent({model}) {
@@ -49,10 +50,12 @@ export function HistoryContent({model}) {
       </div>
 
       <Segmented ariaLabel="History view" value={view} onChange={setView} options={[
-        ["transactions","Sales history",ClipboardList],["partTimeline","Part timeline",HistoryIcon],["ledger","Cash ledger",Banknote],["spending","Spending",PieChart],
+        ["transactions","Sales history",ClipboardList],["partTimeline","Part timeline",HistoryIcon],["ledger","Cash ledger",Banknote],["spending","Spending",PieChart],["returns","Returns",Undo2],
       ]}/>
 
-      {view==="spending"?(
+      {view==="returns"?(
+        <ReturnsView state={state} dispatch={dispatch} toast={toast}/>
+      ):view==="spending"?(
         <SpendingView state={state} dispatch={dispatch} toast={toast}/>
       ):view==="partTimeline"?(
         <>

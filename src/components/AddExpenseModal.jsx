@@ -65,7 +65,7 @@ export function AddExpenseModal({onClose,dispatch,toast,expense,expenses=[]}) {
     <div style={{marginTop:12}}>
       <div style={label}>Category</div>
       <div role="radiogroup" aria-label="Category" style={{display:"flex",flexWrap:"wrap",gap:8}}>
-        {EXPENSE_CATEGORIES.map(c=><Chip key={c} selected={category===c} onClick={()=>setCategory(c)}>{c}</Chip>)}
+        {[...EXPENSE_CATEGORIES,...(expense?.category&&!EXPENSE_CATEGORIES.includes(expense.category)?[expense.category]:[])].map(c=><Chip key={c} selected={category===c} onClick={()=>setCategory(c)}>{c}</Chip>)}
       </div>
       {attempted&&!category&&<div style={{color:t.negative,fontSize:11.5,marginTop:6}}>Pick a category.</div>}
     </div>

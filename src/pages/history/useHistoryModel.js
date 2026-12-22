@@ -5,7 +5,7 @@ import { useTheme } from "../../components/index.js";
 export function useHistoryModel(props) {
   const { state, dispatch, toast, openLightbox, jumpRequest } = props;
   const t=useTheme();
-  const [view,setView]=useState("transactions"); // "transactions" | "partTimeline" | "ledger" | "spending"
+  const [view,setView]=useState("transactions"); // "transactions" | "partTimeline" | "ledger" | "spending" | "returns"
   const [walletFilter,setWalletFilter]=useState("all");
   const [sel,setSel]=useState("");
   const [search,setSearch]=useState("");
@@ -130,8 +130,8 @@ export function useHistoryModel(props) {
   const bestCategory=Object.entries(catTotals).sort((a,b)=>b[1]-a[1])[0];
   const bestItem=[...activeSales].sort((a,b)=>b.profit-a.profit)[0];
 
-  const undoSale=(reason,buildDisposition)=>{
-    dispatch({type:"UNDO_SALE",saleId:undoingSale.id,reason,buildDisposition});
+  const undoSale=({kind,reason,cost,disposition:buildDisposition})=>{
+    dispatch({type:"UNDO_SALE",saleId:undoingSale.id,reason,kind,returnCost:cost,buildDisposition});
     toast(buildDisposition==="reactivate"
       ? `"${undoingSale.name}" sale undone — build reactivated`
       : `"${undoingSale.name}" sale undone — returned to inventory`,"warn");

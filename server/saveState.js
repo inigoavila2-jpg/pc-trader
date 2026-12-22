@@ -111,15 +111,17 @@ async function saveStateToSupabase(state, { intent } = {}) {
     }
   };
 
-  // If add_expense_category_column.sql has not been run yet, save the expenses without their
-  // category rather than failing after the delete above (which would lose them).
-  const insertExpenses = async (expenseRows) => {
-    const result = await supabase.from("expenses").insert(expenseRows);
-    if (result.error && /category/i.test(result.error.message || "")) {
-      return supabase.from("expenses").insert(expenseRows.map(({ category, ...rest }) => rest));
+  // If a newer column has not been added to the database yet (see the add_*.sql files), save the rows without
+  // it rather than failing after the delete above, which would lose them.
+  const insertWithOptionalColumns = async (table, tableRows, optionalColumns) => {
+    const result = await supabase.from(table).insert(tableRows);
+    if (result.error && optionalColumns.some((column) => (result.error.message || "").includes(column))) {
+      return supabase.from(table).insert(tableRows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => !optionalColumns.includes(key)))));
     }
     return result;
   };
+  const insertExpenses = (expenseRows) => insertWithOptionalColumns("expenses", expenseRows, ["category"]);
+  const insertSales = (saleRows) => insertWithOptionalColumns("sales", saleRows, ["return_kind", "return_cost", "returned_at"]);
 
   const checkBatch = async (operations) => {
     const results = await Promise.allSettled(
@@ -190,6 +192,9 @@ async function saveStateToSupabase(state, { intent } = {}) {
     reason: sale.reason || null,
     returned: Boolean(sale.returned),
     return_reason: sale.returnReason || null,
+    return_kind: sale.returnKind || null,
+    return_cost: toCurrencyNumber(sale.returnCost),
+    returned_at: sale.returnedAt ? normalizeDate(sale.returnedAt) : null,
     sale_date: normalizeDate(sale.date || new Date()),
     build_parts_snapshot:
       sale.buildPartsSnapshot?.length
@@ -282,7 +287,7 @@ async function saveStateToSupabase(state, { intent } = {}) {
 
   await checkBatch([
     ...(buildPartsRows.length ? [[supabase.from("build_parts").insert(buildPartsRows), "Save build parts failed"]] : []),
-    ...(salesRows.length ? [[supabase.from("sales").insert(salesRows), "Save sales failed"]] : []),
+    ...(salesRows.length ? [[insertSales(salesRows), "Save sales failed"]] : []),
     ...(expensesRows.length ? [[insertExpenses(expensesRows), "Save expenses failed"]] : []),
     ...(transactionsRows.length ? [[supabase.from("transactions").insert(transactionsRows), "Save transactions failed"]] : []),
     ...(quickNotesRows.length ? [[supabase.from("quick_notes").insert(quickNotesRows), "Save notes failed"]] : []),

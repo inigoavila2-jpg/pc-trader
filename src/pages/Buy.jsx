@@ -2,7 +2,8 @@ import { useState, useRef, useCallback } from "react";
 
 import { Boxes, Banknote, Settings as SettingsIcon, Plus, Trash2, Copy, Wallet, Cpu } from "lucide-react";
 import { fmt, pct, today, uid } from "../data/model.js";
-import { FONT_DISPLAY, FONT_MONO, useTheme, PhotoUpload, Card, Btn, IconBtn, Inp, CategoryPicker, PageHeader, DealBar, Segmented } from "../components/index.js";
+import { buyAdvice } from "../data/buyAdvice.js";
+import { FONT_DISPLAY, FONT_MONO, useTheme, PhotoUpload, Card, Btn, IconBtn, Inp, CategoryPicker, PageHeader, DealBar, Segmented, MaxPriceCard } from "../components/index.js";
 import { CategoryManager } from "../components/CategoryManager.jsx";
 import { analyzeBuyImage } from "../components/mediaUtils.js";
 import { usePersistentState } from "../hooks/appHooks.js";
@@ -39,6 +40,10 @@ export function Buy({state,dispatch,toast}) {
   const totalMarket=partRows.reduce((s,r)=>s+(parseFloat(r.marketValue)||0),0);
   const paid=parseFloat(purchasePrice)||0;
   const dealScore=paid>0&&totalMarket>0?totalMarket/paid:null;
+  const targetMargin=state.settings?.targetMargin||30;
+  const bundleAdvice=buyAdvice({worth:totalMarket,paid,targetMargin,categories:partRows.filter(r=>r.marketValue).map(r=>r.category),sales:state.sales,parts:state.parts});
+  const singleWorth=parseFloat(singleMarket)||0;
+  const singleAdvice=buyAdvice({worth:singleWorth,paid:parseFloat(singleCost)||0,targetMargin,categories:[singleCat],sales:state.sales,parts:state.parts});
 
   const addRow=()=>{
     setPartRows(p=>[...p,{id:uid(),name:"",category:p[p.length-1]?.category||lastCategory,marketValue:"",notes:"",photoUrl:"",photoRecordId:""}]);
@@ -209,6 +214,7 @@ export function Buy({state,dispatch,toast}) {
           </div>
           <div style={{marginTop:12}}><Btn small variant="ghost" icon={Plus} onClick={addRow}>Add part <span style={{opacity:0.6,fontWeight:400}}>(or press Enter in Market)</span></Btn></div>
 
+          {totalMarket>0&&<MaxPriceCard advice={bundleAdvice} worth={totalMarket} targetMargin={targetMargin}/>}
           {(paid>0||totalMarket>0)&&(
             <div style={{marginTop:16,background:t.surfaceSunken,borderRadius:10,padding:14,border:`1px solid ${t.border}`}}>
               <div style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:6}}>
@@ -259,6 +265,7 @@ export function Buy({state,dispatch,toast}) {
               <span style={{fontFamily:FONT_MONO,fontWeight:700,color:t.text}}>{fmt((Math.max(1,parseInt(singleQty,10)||1))*(parseFloat(singleCost)||0))} total</span>
             </div>
           )}
+          {singleWorth>0&&<MaxPriceCard advice={singleAdvice} worth={singleWorth} targetMargin={targetMargin} perUnit={parseInt(singleQty,10)>1}/>}
           <div style={{marginTop:14}}>
             <div style={{fontSize:11.5,color:t.textMuted,marginBottom:6,fontWeight:600}}>Payment source</div>
             <Segmented ariaLabel="Payment source" value={purchaseAccount} onChange={setPurchaseAccount} options={[["bank","Business Bank",Wallet],["cash","Cash",Banknote]]}/>

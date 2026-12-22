@@ -78,3 +78,5 @@ export { LoadingScreen } from "./LoadingScreen.jsx";
 export { ErrorScreen } from "./ErrorScreen.jsx";
 export { AIAgentChatbox } from "./AIAgentChatbox.jsx";
 export { FullBackupCard } from "./FullBackupCard.jsx";
+export { MaxPriceCard } from "./MaxPriceCard.jsx";
+export { BuildPlanner } from "./BuildPlanner.jsx";

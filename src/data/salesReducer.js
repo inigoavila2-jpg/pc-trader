@@ -1,4 +1,15 @@
 import { fmt, today, uid, normalizeAccount, withAccountDelta } from "./model.js";
+import { returnKindOf } from "./returns.js";
+
+// A customer return can cost real money (a refund, shipping, a repair). Book it as a "Returns" expense from the
+// account the sale was paid into, so cash, the ledger and the Spending view all see it.
+const withReturnCost=(state,sale,cost)=>{
+  if(!(cost>0))return state;
+  const id=uid(), account=normalizeAccount(sale.paymentAccount||sale.account), date=today(), description=`Return cost: ${sale.name}`;
+  const expense={id,type:"business",amount:cost,description,category:"Returns",date,wallet:"business",account};
+  const txn={id,type:"EXPENSE",amount:cost,description,wallet:"business",account,date};
+  return withAccountDelta({...state,expenses:[...(state.expenses||[]),expense],transactions:[txn,...(state.transactions||[])]},account,-cost);
+};
 
 export function salesReducer(state, action) {
   switch (action.type) {
@@ -23,6 +34,8 @@ export function salesReducer(state, action) {
           const {saleId,reason,buildDisposition}=action; // buildDisposition: "reactivate" | "disassemble" — only meaningful when sale.buildId is set
           const sale=state.sales.find(s=>s.id===saleId);
           if(!sale)return state;
+          const kind=action.kind||returnKindOf({returned:true,returnReason:reason}); // "mistake" | "customer" | "" (not sorted yet)
+          const returnCost=kind==="customer"?Math.max(0,Number(action.returnCost)||0):0;
           let parts=state.parts;
           let builds=state.builds;
           if(sale.buildId){
@@ -58,8 +71,19 @@ export function salesReducer(state, action) {
           const reversalTxn={id:uid(),type:"REVERSAL",amount:sale.salePrice,description:`Sale undone: ${sale.name}`,wallet:"business",account,date:today()};
           const base={...state,parts,builds,
             transactions:alreadyReversed?(state.transactions||[]):[reversalTxn,...(state.transactions||[])],
-            sales:state.sales.map(s=>s.id===saleId?{...s,returned:true,returnReason:reason,returnedAt:today()}:s)};
-          return alreadyReversed?base:withAccountDelta(base,account,-Number(sale.salePrice||0));
+            sales:state.sales.map(s=>s.id===saleId?{...s,returned:true,returnReason:reason,returnKind:kind,returnCost,returnedAt:today()}:s)};
+          const reversed=alreadyReversed?base:withAccountDelta(base,account,-Number(sale.salePrice||0));
+          return withReturnCost(reversed,sale,returnCost);
+        }
+    // Sorts an older return (one that was never labelled) as a mistake or a customer return. Only once per sale.
+    case "CLASSIFY_RETURN": {
+          const sale=state.sales.find(s=>s.id===action.saleId);
+          if(!sale||!sale.returned||returnKindOf(sale))return state;
+          const kind=action.kind==="customer"?"customer":"mistake";
+          const returnCost=kind==="customer"?Math.max(0,Number(action.returnCost)||0):0;
+          const returnReason=kind==="mistake"?"Incorrect sale entry":(action.reason||sale.returnReason||"");
+          const next={...state,sales:state.sales.map(s=>s.id===sale.id?{...s,returnKind:kind,returnReason,returnCost}:s)};
+          return withReturnCost(next,sale,returnCost);
         }
     case "EDIT_SALE": {
           const {saleId,changes}=action;

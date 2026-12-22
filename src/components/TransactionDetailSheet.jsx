@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Wrench, ChevronUp, Trash2, Pencil, Receipt, Link as LinkIcon, Undo2, Monitor } from "lucide-react";
 import { fmt, pct } from "../data/model.js";
+import { returnKindOf } from "../data/returns.js";
 import { FONT_DISPLAY, FONT_MONO, useTheme } from "./theme.js";
 import { PhotoThumb } from "./PhotoThumb.jsx";
 import { ModalShell } from "./ModalShell.jsx";
@@ -149,7 +150,9 @@ export function TransactionDetailSheet({sale,state,openLightbox,onClose,onEdit,o
           )}
           {sale.notes&&<DetailRow label="Notes" value={sale.notes}/>}
           {sale.edited&&<DetailRow label="Last edited" value={sale.editedAt} valueColor={t.textFaint}/>}
+          {sale.returned&&<DetailRow label="Return type" value={{mistake:"Entered by mistake",customer:"Customer return"}[returnKindOf(sale)]||"Not sorted yet"} valueColor={t.warning}/>}
           {sale.returned&&<DetailRow label="Return reason" value={sale.returnReason||"—"} valueColor={t.warning}/>}
+          {sale.returned&&sale.returnCost>0&&<DetailRow label="Return cost" value={fmt(sale.returnCost)} valueColor={t.negative}/>}
         </div>
 
         {!sale.deleted&&(
