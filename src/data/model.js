@@ -112,13 +112,17 @@ export const recordNetWorthSnapshot = (state) => {
 
 export function normalizeCategoryRegistry(state){
   const hidden=[...(state.hiddenCategories||[])].map(String);
-  const custom=[...(state.customCategories||[])].filter(c=>c?.name).map(c=>({...c,name:String(c.name).trim().replace(/\s+/g," "),domain:c.domain==="general"?"general":"pc_part"}));
+  const categoryId=(name)=>`cat_${categoryKey(name).replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"")}`;
+  const custom=[...(state.customCategories||[])].filter(c=>c?.name).map(c=>{
+    const name=String(c.name).trim().replace(/\s+/g," ");
+    return {...c,id:c.id||categoryId(name),name,domain:c.domain==="general"?"general":"pc_part"};
+  });
   const seen=new Set(custom.map(c=>categoryKey(c.name)));
   const hiddenKeys=new Set(hidden.map(categoryKey));
   for(const part of (state.parts||[])){
     const name=String(part?.category||"").trim().replace(/\s+/g," ");
     if(!name || findBuiltInCategory(name) || hiddenKeys.has(categoryKey(name)) || seen.has(categoryKey(name))) continue;
-    custom.push({name,domain:"general"});
+    custom.push({id:categoryId(name),name,domain:"general"});
     seen.add(categoryKey(name));
   }
   return {...state,customCategories:custom,hiddenCategories:[...new Set(hidden.map(h=>findBuiltInCategory(h)||h))]};

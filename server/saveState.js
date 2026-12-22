@@ -240,12 +240,18 @@ async function saveStateToSupabase(state, { intent } = {}) {
     created_at: normalizeDate(note.date || new Date()),
   }));
 
-  const categoriesRows = (rows.customCategories || []).map((category) => ({
-    id: category.id,
-    name: category.name,
-    domain: category.domain || "pc_part",
-    created_at: normalizeDate(new Date()),
-  }));
+  const categoriesRows = (rows.customCategories || [])
+    .filter((category) => category && String(category.name || "").trim())
+    .map((category) => {
+      const name = String(category.name).trim().replace(/\s+/g, " ");
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+      return {
+        id: category.id || `cat_${slug || "custom"}`,
+        name,
+        domain: category.domain || "pc_part",
+        created_at: normalizeDate(new Date()),
+      };
+    });
 
   const partHistoryRows = [];
 
