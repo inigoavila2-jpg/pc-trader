@@ -165,7 +165,7 @@ export default function App() {
                   <span style={{fontFamily:FONT_MONO,fontWeight:700,color:totalProfit>=0?t.positive:t.warning}}>{fmt(totalProfit)}</span>
                 </div>
                 <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
-                  <SyncStatus saveStatus={saveStatus} t={t}/>
+                  <SyncStatus saveStatus={saveStatus} t={t} onRefresh={reload}/>
                   <IconBtn icon={Lock} label="Lock app" onClick={lock} variant="surface" size={28} iconSize={13}/>
                 </div>
               </div>
@@ -193,7 +193,7 @@ export default function App() {
                     <div style={{fontSize:9.5,color:t.textFaint,fontWeight:600}}>Profit</div>
                     <div style={{fontFamily:FONT_MONO,fontWeight:700,color:totalProfit>=0?t.positive:t.warning,fontSize:13}}>{fmt(totalProfit)}</div>
                   </div>}
-                  <SyncStatus saveStatus={saveStatus} t={t} compact/>
+                  <SyncStatus saveStatus={saveStatus} t={t} compact onRefresh={reload}/>
                   <IconBtn icon={Lock} label="Lock app" onClick={lock} variant="surface" size={32} iconSize={14}/>
                 </div>
               </div>

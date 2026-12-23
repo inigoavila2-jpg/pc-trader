@@ -11,6 +11,7 @@ export function useAppData() {
   const hasLoaded=useRef(false);
   const pendingSaveIntent=useRef(null);
   const saveIntentVersion=useRef(0);
+  const stateVersionRef=useRef(null);
   // Theme edits originate on one device; ordinary data writes from another device must not
   // overwrite that shared palette with stale theme values. Incoming theme sync updates also
   // must not trigger an unnecessary full-state POST back to the server.
@@ -45,6 +46,7 @@ export function useAppData() {
       })
       .then(json=>{
         if(cancelled||json===null)return;
+        if(json?.stateVersion!=null)stateVersionRef.current=Number(json.stateVersion);
         let loadedState = json&&Object.keys(json).length?{...initialState,...json}:initialState;
         if(loadedState.businessCash===undefined && loadedState.liquidCash!==undefined) {
           loadedState.businessCash = loadedState.liquidCash;
@@ -108,7 +110,13 @@ export function useAppData() {
         loadedState.themeMode=loadedState.themeMode||"dark";
         // Start the historical series immediately. Existing accounts will have a current-day
         // baseline created on first load; future changes update that day's snapshot automatically.
+        const todayKey=localISODate();
+        const hadTodaySnapshot=(loadedState.netWorthSnapshots||[]).some(s=>s.date===todayKey);
         loadedState = recordNetWorthSnapshot(loadedState);
+        // Skip the initial automatic POST /data write when opening the app changed nothing.
+        if(hadTodaySnapshot && !themeWritePending.current){
+          skipNextStateSave.current=true;
+        }
         setState(loadedState);
         setLoadStatus("ready");
         hasLoaded.current=true;
@@ -187,6 +195,7 @@ export function useAppData() {
           headers:{
             "Content-Type":"application/json",
             ...(saveIntent?{"X-PC-Trader-Intent":saveIntent}:{}),
+            ...(stateVersionRef.current!=null?{"X-PC-Trader-Version":String(stateVersionRef.current)}:{}),
           },
           body:JSON.stringify(payload),
         });
@@ -195,7 +204,13 @@ export function useAppData() {
           setLoadStatus("locked");
           return;
         }
+        if(response.status===409){
+          setSaveStatus("conflict");
+          return;
+        }
         if(!response.ok)throw new Error(`Server returned ${response.status}`);
+        const saved=await response.json().catch(()=>({}));
+        if(saved?.stateVersion!=null)stateVersionRef.current=Number(saved.stateVersion);
         setSaveStatus("idle");
         if(saveIntentVersion.current===intentVersion)pendingSaveIntent.current=null;
         if(themeWritePending.current)themeWritePending.current=false;

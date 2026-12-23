@@ -11,7 +11,7 @@ export async function handleBusinessTool(toolName, toolInput, ctx) {
 
             let dbState = liveState;
             try {
-              const dbRes = await fetch('/data', { cache: 'no-store' });
+              const dbRes = await fetch('/data', { cache: 'no-store', credentials: 'same-origin' });
               if (dbRes.ok) {
                 const fresh = await dbRes.json();
                 if (fresh && Object.keys(fresh).length) dbState = { ...liveState, ...fresh };
@@ -51,9 +51,10 @@ export async function handleBusinessTool(toolName, toolInput, ctx) {
                 const cost=Number(p.allocatedCost || 0);
                 return sum + (market > 0 ? market : cost);
               },0);
-              const currentNetWorth = Number(dbState.businessCash || 0) + inventoryMarketValue + Number(dbState.outstandingReceivables || 0) - Number(dbState.totalDebt || 0);
+              const currentNetWorth = Number(dbState.businessCash || 0) + Number(dbState.cashOnHand || 0) + inventoryMarketValue + Number(dbState.outstandingReceivables || 0) - Number(dbState.totalDebt || 0);
               return JSON.stringify({
                 businessCash: dbState.businessCash || 0,
+                cashOnHand: dbState.cashOnHand || 0,
                 personalCash: dbState.personalCash || 0,
                 inventoryMarketValue,
                 outstandingReceivables: dbState.outstandingReceivables || 0,
@@ -74,10 +75,22 @@ export async function handleBusinessTool(toolName, toolInput, ctx) {
             }
 
             if (scope === 'inventory' || scope === 'item_history') {
-              let parts = (dbState.parts || []).filter(p => matches(p, textOf(...(p.history || []).map(h => `${h.date} ${h.event}`))));
+              const statusRank = { available: 0, in_build: 1, sold: 2, defective: 3 };
+              let parts = (dbState.parts || [])
+                .filter(p => matches(p, textOf(...(p.history || []).map(h => `${h.date} ${h.event}`))))
+                .sort((a, b) => (statusRank[a.status] ?? 9) - (statusRank[b.status] ?? 9));
               if (scope === 'item_history' && !query) parts = [];
+              const availableParts = parts.filter(p => p.status === 'available');
+              const availableByCategory = availableParts.reduce((a, p) => { a[p.category] = (a[p.category] || 0) + 1; return a; }, {});
               const result = parts.slice(0, limit).map(cleanPart);
-              return JSON.stringify({count: parts.length, items: result});
+              return JSON.stringify({
+                count: parts.length,
+                availableCount: availableParts.length,
+                inBuildCount: parts.filter(p => p.status === 'in_build').length,
+                availableByCategory,
+                truncated: parts.length > limit,
+                items: result,
+              });
             }
 
             if (scope === 'sales') {

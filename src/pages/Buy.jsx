@@ -43,7 +43,11 @@ export function Buy({state,dispatch,toast}) {
   const targetMargin=state.settings?.targetMargin||30;
   const bundleAdvice=buyAdvice({worth:totalMarket,paid,targetMargin,categories:partRows.filter(r=>r.marketValue).map(r=>r.category),sales:state.sales,parts:state.parts});
   const singleWorth=parseFloat(singleMarket)||0;
-  const singleAdvice=buyAdvice({worth:singleWorth,paid:parseFloat(singleCost)||0,targetMargin,categories:[singleCat],sales:state.sales,parts:state.parts});
+  const singlePaid=parseFloat(singleCost)||0;
+  const singleAdvice=buyAdvice({worth:singleWorth,paid:singlePaid,targetMargin,categories:[singleCat],sales:state.sales,parts:state.parts});
+  const partNameSuggestions=[...new Set((state.parts||[]).map(p=>String(p.name||"").trim()).filter(Boolean))].sort();
+  const bundleOutlier=paid>0&&totalMarket>paid*5;
+  const singleOutlier=singlePaid>0&&singleWorth>singlePaid*5;
 
   const addRow=()=>{
     setPartRows(p=>[...p,{id:uid(),name:"",category:p[p.length-1]?.category||lastCategory,marketValue:"",notes:"",photoUrl:"",photoRecordId:""}]);
@@ -174,6 +178,9 @@ export function Buy({state,dispatch,toast}) {
 
   return (
     <div style={{display:"flex",flexDirection:"column",gap:20}}>
+      <datalist id="pc-trader-part-names">
+        {partNameSuggestions.map(n=><option key={n} value={n}/>)}
+      </datalist>
       {categoryManagerOpen&&<CategoryManager state={state} dispatch={dispatch} toast={toast} onClose={()=>setCategoryManagerOpen(false)}/>}
       <PageHeader title="Buy parts" sub="Add a bundle PC or an individual part."/>
       <div style={{display:"flex",justifyContent:"flex-end",marginTop:-8}}>
@@ -202,7 +209,7 @@ export function Buy({state,dispatch,toast}) {
               <div key={row.id} style={{display:"flex",gap:10,alignItems:"flex-start",animation:"blFadeUp 0.15s ease",paddingBottom:14,borderBottom:idx<partRows.length-1?`1px solid ${t.border}`:"none"}}>
                 <PhotoUpload label="" photoUrl={row.photoUrl} photoRecordId={row.photoRecordId} onChange={({photoUrl,photoRecordId})=>{updateRow(row.id,"photoUrl",photoUrl);updateRow(row.id,"photoRecordId",photoRecordId);}} onAnalyze={analyzeRowPhoto(row.id)}/>
                 <div className="part-row" style={{display:"grid",gridTemplateColumns:"1fr auto 90px 90px auto",gap:8,alignItems:"end",flex:1}}>
-                  <Inp label={idx===0?"Part name":""} value={row.name} onChange={e=>updateRow(row.id,"name",e.target.value)} placeholder="RX 580" data-buy-row-name="1" error={bundleAttempted&&(row.name.trim()||row.marketValue)&&!row.name.trim()?"Add a part name.":undefined}/>
+                  <Inp label={idx===0?"Part name":""} list="pc-trader-part-names" value={row.name} onChange={e=>updateRow(row.id,"name",e.target.value)} placeholder="RX 580" data-buy-row-name="1" error={bundleAttempted&&(row.name.trim()||row.marketValue)&&!row.name.trim()?"Add a part name.":undefined}/>
                   <CategoryPicker label={idx===0?"Category":"​"} value={row.category} onChange={v=>updateRow(row.id,"category",v)} customCategories={state.customCategories} hiddenCategories={state.hiddenCategories||[]} dispatch={dispatch} style={{minWidth:90}}/>
                   <Inp label={idx===0?"Market (₱)":""} type="number" min="0.01" step="0.01" value={row.marketValue} onChange={e=>updateRow(row.id,"marketValue",e.target.value)} placeholder="4000" error={bundleAttempted&&(row.name.trim()||row.marketValue)&&!(Number(row.marketValue)>0)?"Enter a value above ₱0.":undefined}
                     onKeyDown={idx===partRows.length-1?handleLastRowKeyDown:undefined}/>
@@ -215,6 +222,11 @@ export function Buy({state,dispatch,toast}) {
           <div style={{marginTop:12}}><Btn small variant="ghost" icon={Plus} onClick={addRow}>Add part <span style={{opacity:0.6,fontWeight:400}}>(or press Enter in Market)</span></Btn></div>
 
           {totalMarket>0&&<MaxPriceCard advice={bundleAdvice} worth={totalMarket} targetMargin={targetMargin}/>}
+          {bundleOutlier&&(
+            <div role="alert" style={{marginTop:12,padding:"10px 12px",borderRadius:9,background:t.warningSoft,border:`1px solid ${t.warningSoftBorder}`,color:t.warning,fontSize:12.5,fontWeight:600}}>
+              Total market value ({fmt(totalMarket)}) is more than 5× the purchase price ({fmt(paid)}) — double-check for an extra zero.
+            </div>
+          )}
           {(paid>0||totalMarket>0)&&(
             <div style={{marginTop:16,background:t.surfaceSunken,borderRadius:10,padding:14,border:`1px solid ${t.border}`}}>
               <div style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:6}}>
@@ -252,7 +264,7 @@ export function Buy({state,dispatch,toast}) {
             <PhotoUpload label="Photo (optional)" photoUrl={singlePhoto.photoUrl} photoRecordId={singlePhoto.photoRecordId} onChange={setSinglePhoto} onAnalyze={analyzeSinglePhoto}/>
           </div>
           <div className="responsive-grid" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
-            <Inp label="Part name" value={singleName} onChange={e=>setSingleName(e.target.value)} placeholder="GTX 1060 6GB" error={singleAttempted&&!singleName.trim()?"Enter a part name.":undefined}/>
+            <Inp label="Part name" list="pc-trader-part-names" value={singleName} onChange={e=>setSingleName(e.target.value)} placeholder="GTX 1060 6GB" error={singleAttempted&&!singleName.trim()?"Enter a part name.":undefined}/>
             <CategoryPicker label="Category" value={singleCat} onChange={setSingleCat} customCategories={state.customCategories} hiddenCategories={state.hiddenCategories||[]} dispatch={dispatch}/>
             <Inp label="Cost (₱, per unit)" type="number" min="0.01" step="0.01" value={singleCost} onChange={e=>setSingleCost(e.target.value)} placeholder="3000" error={singleAttempted&&!(Number(singleCost)>0)?"Enter an amount above ₱0.":undefined}/>
             <Inp label="Market value (₱, per unit, optional)" type="number" value={singleMarket} onChange={e=>setSingleMarket(e.target.value)} placeholder="3500"/>
@@ -266,6 +278,11 @@ export function Buy({state,dispatch,toast}) {
             </div>
           )}
           {singleWorth>0&&<MaxPriceCard advice={singleAdvice} worth={singleWorth} targetMargin={targetMargin} perUnit={parseInt(singleQty,10)>1}/>}
+          {singleOutlier&&(
+            <div role="alert" style={{marginTop:12,padding:"10px 12px",borderRadius:9,background:t.warningSoft,border:`1px solid ${t.warningSoftBorder}`,color:t.warning,fontSize:12.5,fontWeight:600}}>
+              Market value ({fmt(singleWorth)}) is more than 5× cost ({fmt(singlePaid)}) — double-check for an extra zero.
+            </div>
+          )}
           <div style={{marginTop:14}}>
             <div style={{fontSize:11.5,color:t.textMuted,marginBottom:6,fontWeight:600}}>Payment source</div>
             <Segmented ariaLabel="Payment source" value={purchaseAccount} onChange={setPurchaseAccount} options={[["bank","Business Bank",Wallet],["cash","Cash",Banknote]]}/>

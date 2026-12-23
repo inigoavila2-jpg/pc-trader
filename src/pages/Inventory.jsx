@@ -140,7 +140,7 @@ export function Inventory({state,dispatch,toast,setTab,openLightbox,jumpRequest}
     <div style={{display:"flex",flexDirection:"column",gap:16}}>
       {categoryManagerOpen&&<CategoryManager state={state} dispatch={dispatch} toast={toast} onClose={()=>setCategoryManagerOpen(false)}/>}
       {quickSell&&<QuickSellModal part={quickSell} onClose={()=>setQuickSell(null)} onConfirm={handleQuickSell} targetMargin={settings?.targetMargin||30}/>}
-      {editing&&<EditPartModal part={editing} onClose={()=>setEditing(null)} onSave={handleEdit} dispatch={dispatch} customCategories={state.customCategories} hiddenCategories={state.hiddenCategories||[]}/>}
+      {editing&&<EditPartModal part={editing} onClose={()=>setEditing(null)} onSave={handleEdit} dispatch={dispatch} customCategories={state.customCategories} hiddenCategories={state.hiddenCategories||[]} partNames={[...new Set(parts.map(p=>String(p.name||"").trim()).filter(Boolean))].sort()}/>}
       {deleting&&!deleting._isBundle&&(
         <ConfirmModal title="Delete this part?" message={`"${deleting.name}" will be permanently removed. This can't be undone.`}
           onConfirm={confirmDelete} onCancel={()=>setDeleting(null)}/>
