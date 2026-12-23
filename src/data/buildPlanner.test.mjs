@@ -62,8 +62,11 @@ test("an existing unsold build shows what it should sell for versus its parts se
 
 test("socket matching pairs compatible CPU + motherboard and flags incompatible spare CPUs for restock", () => {
   assert.equal(detectSocket({ category: "CPU", name: "Ryzen 5 5600g" }), "AM4");
+  assert.equal(detectSocket({ category: "CPU", name: "Ryzen 5 8500G" }), "AM5");
   assert.equal(detectSocket({ category: "CPU", name: "i7 12700" }), "LGA 1700");
   assert.equal(detectSocket({ category: "CPU", name: "i5 8400" }), "LGA 1151");
+  assert.equal(detectSocket({ category: "CPU", name: "i5 8500T" }), "LGA 1151");
+  assert.equal(detectSocket({ category: "CPU", name: "i7 8700" }), "LGA 1151");
   assert.equal(detectSocket({ category: "Motherboard", name: "Asus Prime H310m-e" }), "LGA 1151");
   assert.equal(detectSocket({ category: "Motherboard", name: "h610 msi" }), "LGA 1700");
 

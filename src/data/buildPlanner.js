@@ -14,13 +14,14 @@ export function detectSocket(part) {
   if (!name) return null;
 
   if (cat === "cpu") {
-    if (/\bam5\b|\bryzen\s*[3579]?\s*[789]\d{3}|\b[789][56789]00[a-z0-9]*\b/.test(name)) return "AM5";
-    if (/\bam4\b|\bryzen\s*[3579]?\s*[1-5]\d{3}|\b[1-5][3456789]00[gxtf]?\b|\bathlon\s*3000g\b/.test(name)) return "AM4";
+    // Check explicit Intel generations first so i5 8500T / i7 8700 / i5 9600K never collide with Ryzen 7000/8000/9000.
     if (/\blga\s*1700\b|\bi[3579][-\s]?1[234]\d{3}|\b1[234][14679]00[kfst]?\b/.test(name)) return "LGA 1700";
     if (/\blga\s*1200\b|\bi[3579][-\s]?1[01]\d{3}|\b1[01][14679]00[kfst]?\b/.test(name)) return "LGA 1200";
-    if (/\blga\s*1151\b|\bi[3579][-\s]?[6789]\d{3}|\b[6789][145679]00[kfst]?\b/.test(name)) return "LGA 1151";
+    if (/\blga\s*1151\b|\bi[3579][-\s]?[6789]\d{3}/.test(name)) return "LGA 1151";
     if (/\blga\s*1150\b|\bi[3579][-\s]?[45]\d{3}/.test(name)) return "LGA 1150";
     if (/\blga\s*1155\b|\bi[3579][-\s]?[23]\d{3}/.test(name)) return "LGA 1155";
+    if (/\bam5\b|\bryzen\s*[3579]?\s*[789]\d{3}|\b[789][56789]00(x3d|[gxf])\b/.test(name)) return "AM5";
+    if (/\bam4\b|\bryzen\s*[3579]?\s*[1-5]\d{3}|\b[1-5][3456789]00(x3d|[gxtf])\b|\bathlon\s*3000g\b/.test(name)) return "AM4";
   }
 
   if (cat === "motherboard") {
