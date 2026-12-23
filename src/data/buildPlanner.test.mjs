@@ -3,7 +3,7 @@ import test from "node:test";
 import { createServer } from "vite";
 
 const vite = await createServer({ appType: "custom", server: { middlewareMode: true }, logLevel: "silent" });
-const { buildRecord, planBuilds, plannedBuildFor } = await vite.ssrLoadModule("/src/data/buildPlanner.js");
+const { buildRecord, planBuilds, plannedBuildFor, detectSocket } = await vite.ssrLoadModule("/src/data/buildPlanner.js");
 test.after(() => vite.close());
 
 const p = (id, category, marketValue, allocatedCost, status = "available") => ({ id, name: id, category, marketValue, allocatedCost, status });
@@ -58,4 +58,34 @@ test("an existing unsold build shows what it should sell for versus its parts se
   const parts = [p("a", "CPU", 1000, 600, "in_build"), p("b", "GPU", 2000, 1400, "in_build")];
   const r = plannedBuildFor({ id: "bd", partIds: ["a", "b"] }, parts, { n: 4, ratio: 1.15 });
   assert.deepEqual([r.partsValue, r.expectedPrice, r.extra], [3000, 3450, 450]);
+});
+
+test("socket matching pairs compatible CPU + motherboard and flags incompatible spare CPUs for restock", () => {
+  assert.equal(detectSocket({ category: "CPU", name: "Ryzen 5 5600g" }), "AM4");
+  assert.equal(detectSocket({ category: "CPU", name: "i7 12700" }), "LGA 1700");
+  assert.equal(detectSocket({ category: "CPU", name: "i5 8400" }), "LGA 1151");
+  assert.equal(detectSocket({ category: "Motherboard", name: "Asus Prime H310m-e" }), "LGA 1151");
+  assert.equal(detectSocket({ category: "Motherboard", name: "h610 msi" }), "LGA 1700");
+
+  const realLike = [
+    { id: "c1", name: "i7 12700", category: "CPU", marketValue: 11000, allocatedCost: 7000, status: "available" },
+    { id: "c2", name: "5600g", category: "CPU", marketValue: 6000, allocatedCost: 4700, status: "available" },
+    { id: "c3", name: "i5 8400", category: "CPU", marketValue: 2000, allocatedCost: 1500, status: "available" },
+    { id: "m1", name: "h610 msi", category: "Motherboard", marketValue: 3500, allocatedCost: 3100, status: "available" },
+    { id: "m2", name: "Asus Prime H310m-e", category: "Motherboard", marketValue: 1800, allocatedCost: 1300, status: "available" },
+    { id: "r1", name: "16gb 3200", category: "RAM", marketValue: 4000, allocatedCost: 2600, status: "available" },
+    { id: "r2", name: "8gb 2400", category: "RAM", marketValue: 1500, allocatedCost: 1000, status: "available" },
+    { id: "p1", name: "PSU 550W", category: "PSU", marketValue: 2500, allocatedCost: 1300, status: "available" },
+    { id: "p2", name: "PSU 500W", category: "PSU", marketValue: 500, allocatedCost: 350, status: "available" },
+    { id: "k1", name: "Case 1", category: "Case", marketValue: 1000, allocatedCost: 500, status: "available" },
+    { id: "k2", name: "Case 2", category: "Case", marketValue: 500, allocatedCost: 300, status: "available" },
+  ];
+  const plan = planBuilds(realLike, { n: 5, ratio: 1.15 });
+  // Must make 2 compatible sets (i7-12700+H610 and i5-8400+H310) and NEVER pair 5600g with H310!
+  assert.equal(plan.sets.length, 2);
+  assert.equal(plan.sets[0].socket, "LGA 1700");
+  assert.equal(plan.sets[1].socket, "LGA 1151");
+  assert.equal(plan.unmatchedCpus.length, 1);
+  assert.equal(plan.unmatchedCpus[0].socket, "AM4");
+  assert.equal(plan.restockNeeds.some((n) => n.label === "AM4 Motherboard" && n.qty === 1), true);
 });

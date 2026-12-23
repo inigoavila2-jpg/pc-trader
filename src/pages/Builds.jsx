@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { X, Plus, Pencil, Receipt, Monitor, Search } from "lucide-react";
+import { X, Plus, Pencil, Receipt, Monitor, Search, Copy } from "lucide-react";
 import { fmt, today, uid, CATEGORIES, categoryKey, domainOf } from "../data/model.js";
 import { FONT_DISPLAY, FONT_MONO, useTheme, PhotoUpload, PhotoThumb, ConfirmModal, Card, Btn, IconBtn, Inp, PageHeader, BuildPlanner, CategoryPartPicker, EditBuildPartsModal, ReceiptPricePromptModal, BuildDetailSheet, ReceiptModal } from "../components/index.js";
 
@@ -52,10 +52,22 @@ export function Builds({state,dispatch,toast,openLightbox}) {
   };
 
   const copySpecs=(build,bp)=>{
-    const lines=[`${build.name}`,"",...bp.map(p=>`• ${p.category}: ${p.name}${p.notes?` (${p.notes})`:""}`),"",`Asking price: ${fmt(bp.reduce((s,p)=>s+p.marketValue,0))}`];
-    const text=lines.join("\n");
-    navigator.clipboard?.writeText(text).then(
-      ()=>toast("Specs copied — paste into your listing"),
+    const order=["CPU","GPU","Motherboard","RAM","Storage","PSU","Case","Cooler"];
+    const sorted=[...bp].sort((a,b)=>{
+      const ai=order.indexOf(a.category), bi=order.indexOf(b.category);
+      return (ai===-1?99:ai)-(bi===-1?99:bi);
+    });
+    const asking=bp.reduce((s,p)=>s+(Number(p.marketValue)||0),0);
+    const lines=[
+      `${build.name} — ${fmt(asking)}`,
+      "",
+      "Specs:",
+      ...sorted.map(p=>`• ${p.category}: ${p.name}${p.notes?` (${p.notes})`:""}`),
+      "",
+      "Tested & ready to use. PM for details, benchmarks, or pickup/delivery.",
+    ];
+    navigator.clipboard?.writeText(lines.join("\n")).then(
+      ()=>toast("Marketplace listing copied — ready to paste"),
       ()=>toast("Couldn't copy — clipboard not available","error")
     );
   };
@@ -213,8 +225,9 @@ export function Builds({state,dispatch,toast,openLightbox}) {
                     )}
                   </div>
 
-                  <div style={{display:"flex",gap:8,marginTop:"auto",paddingTop:10,borderTop:`1px solid ${t.border}`}}>
-                    <Btn small variant="ghost" icon={Pencil} onClick={()=>setEditingBuild(build)} style={{flex:1}}>Edit parts</Btn>
+                  <div style={{display:"flex",gap:6,marginTop:"auto",paddingTop:10,borderTop:`1px solid ${t.border}`}}>
+                    <Btn small variant="ghost" icon={Pencil} onClick={()=>setEditingBuild(build)} style={{flex:1}}>Edit</Btn>
+                    <Btn small variant="ghost" icon={Copy} onClick={()=>copySpecs(build,bp)} style={{flex:1}}>Listing</Btn>
                     <Btn small variant="ghost" icon={Receipt} onClick={()=>setReceiptPromptBuild(build)} style={{flex:1}}>Receipt</Btn>
                   </div>
                 </div>

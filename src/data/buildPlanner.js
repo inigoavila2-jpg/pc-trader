@@ -6,6 +6,36 @@ const MIN_SOLD_BUILDS = 3; // fewer than this and a ratio would just be luck
 const norm = (s) => String(s || "").trim().toLowerCase();
 const sum = (list, key) => list.reduce((s, x) => s + (Number(x[key]) || 0), 0);
 
+// Lightweight socket detector for common PC-flipping CPUs and motherboards.
+// Returns null when unrecognized so generic/custom names still work without blocking.
+export function detectSocket(part) {
+  const cat = norm(part?.category);
+  const name = norm(part?.name);
+  if (!name) return null;
+
+  if (cat === "cpu") {
+    if (/\bam5\b|\bryzen\s*[3579]?\s*[789]\d{3}|\b[789][56789]00[a-z0-9]*\b/.test(name)) return "AM5";
+    if (/\bam4\b|\bryzen\s*[3579]?\s*[1-5]\d{3}|\b[1-5][3456789]00[gxtf]?\b|\bathlon\s*3000g\b/.test(name)) return "AM4";
+    if (/\blga\s*1700\b|\bi[3579][-\s]?1[234]\d{3}|\b1[234][14679]00[kfst]?\b/.test(name)) return "LGA 1700";
+    if (/\blga\s*1200\b|\bi[3579][-\s]?1[01]\d{3}|\b1[01][14679]00[kfst]?\b/.test(name)) return "LGA 1200";
+    if (/\blga\s*1151\b|\bi[3579][-\s]?[6789]\d{3}|\b[6789][145679]00[kfst]?\b/.test(name)) return "LGA 1151";
+    if (/\blga\s*1150\b|\bi[3579][-\s]?[45]\d{3}/.test(name)) return "LGA 1150";
+    if (/\blga\s*1155\b|\bi[3579][-\s]?[23]\d{3}/.test(name)) return "LGA 1155";
+  }
+
+  if (cat === "motherboard") {
+    if (/\bam5\b|\b[abx](620|650|670|840|850|870)(?!\d)/.test(name)) return "AM5";
+    if (/\bam4\b|\b[abx](320|350|370|450|470|520|550|570)(?!\d)/.test(name)) return "AM4";
+    if (/\blga\s*1700\b|\b[hbz](610|660|670|690|760|790)(?!\d)/.test(name)) return "LGA 1700";
+    if (/\blga\s*1200\b|\b[hbz](410|460|470|490|510|560|570|590)(?!\d)/.test(name)) return "LGA 1200";
+    if (/\blga\s*1151\b|\b[hbz](110|150|170|250|270|310|360|365|370|390)(?!\d)/.test(name)) return "LGA 1151";
+    if (/\blga\s*1150\b|\b[hbz](81|85|87|97)(?!\d)/.test(name)) return "LGA 1150";
+    if (/\blga\s*1155\b|\b[hbz](61|67|75|77)(?!\d)/.test(name)) return "LGA 1155";
+  }
+
+  return null;
+}
+
 // Sold builds: price versus what the same parts were worth separately. Returned and deleted sales do not count.
 export function buildRecord(sales, builds, parts) {
   const rows = [];
@@ -41,18 +71,115 @@ export function plannedBuildFor(build, parts, record) {
   return priced(parts.filter((p) => build.partIds.includes(p.id)), record);
 }
 
-// Sets of available parts that make a whole PC: one of each essential part, the best matched with the best,
-// plus a GPU, storage and cooler while you have them. It matches by value, not by compatibility.
+// Pair available CPUs with compatible Motherboards first (never pairing two known-incompatible sockets),
+// then match RAM, PSU, Case, and optional GPU/Storage/Cooler by value.
 export function planBuilds(parts, record) {
   const stock = parts.filter((p) => p.status === "available");
-  const pool = (category) => stock.filter((p) => norm(p.category) === norm(category)).sort((a, b) => b.marketValue - a.marketValue || String(a.name).localeCompare(String(b.name)));
-  const essentials = ESSENTIAL.map((category) => ({ category, parts: pool(category) }));
+  const pool = (category) =>
+    stock
+      .filter((p) => norm(p.category) === norm(category))
+      .sort((a, b) => b.marketValue - a.marketValue || String(a.name).localeCompare(String(b.name)));
+
+  const cpus = pool("CPU");
+  const mobos = pool("Motherboard");
+  const otherEssentials = ["RAM", "PSU", "Case"].map((category) => ({ category, parts: pool(category) }));
   const optional = OPTIONAL.map((category) => pool(category));
-  const fewest = essentials.reduce((min, e) => (e.parts.length < min.parts.length ? e : min), essentials[0]);
-  const sets = [];
-  for (let i = 0; i < fewest.parts.length; i++) {
-    const members = [...essentials.map((e) => e.parts[i]), ...optional.map((list) => list[i]).filter(Boolean)];
-    sets.push({ parts: members, ...priced(members, record) });
+
+  // Match CPU + Motherboard pairs with socket compatibility
+  const usedMoboIds = new Set();
+  const cpuMoboPairs = [];
+  const unmatchedCpus = [];
+
+  for (const cpu of cpus) {
+    const cpuSock = detectSocket(cpu);
+    let match = null;
+    if (cpuSock) {
+      match = mobos.find((m) => !usedMoboIds.has(m.id) && detectSocket(m) === cpuSock);
+      if (!match) {
+        match = mobos.find((m) => !usedMoboIds.has(m.id) && detectSocket(m) === null);
+      }
+    } else {
+      match = mobos.find((m) => !usedMoboIds.has(m.id));
+    }
+
+    if (match) {
+      usedMoboIds.add(match.id);
+      const mbSock = detectSocket(match);
+      const socket = cpuSock && mbSock && cpuSock === mbSock ? cpuSock : null;
+      cpuMoboPairs.push({ cpu, mobo: match, socket, compatibilityVerified: Boolean(socket) });
+    } else if (cpuSock) {
+      unmatchedCpus.push({ part: cpu, socket: cpuSock });
+    }
   }
-  return { sets, limiting: { category: fewest.category, count: fewest.parts.length }, ratio: expectedRatio(record), basedOnHistory: record.n >= MIN_SOLD_BUILDS };
+
+  const counts = [
+    { category: "CPU", count: cpus.length },
+    { category: "Motherboard", count: Math.min(mobos.length, cpuMoboPairs.length) },
+    ...otherEssentials.map((e) => ({ category: e.category, count: e.parts.length })),
+  ];
+  const fewest = counts.reduce((min, e) => (e.count < min.count ? e : min), counts[0]);
+  const maxSets = Math.min(cpuMoboPairs.length, ...otherEssentials.map((e) => e.parts.length));
+
+  const sets = [];
+  for (let i = 0; i < maxSets; i++) {
+    const pair = cpuMoboPairs[i];
+    const members = [
+      pair.cpu,
+      pair.mobo,
+      ...otherEssentials.map((e) => e.parts[i]),
+      ...optional.map((list) => list[i]).filter(Boolean),
+    ];
+    sets.push({
+      parts: members,
+      socket: pair.socket,
+      compatibilityVerified: pair.compatibilityVerified,
+      ...priced(members, record),
+    });
+  }
+
+  // Restock / bottleneck suggestions to unlock builds for all available CPUs
+  const avgCostOf = (category) => {
+    const all = parts.filter((p) => norm(p.category) === norm(category) && Number(p.allocatedCost) > 0);
+    return all.length ? Math.round(sum(all, "allocatedCost") / all.length) : 0;
+  };
+  const restockNeeds = [];
+  const targetBuilds = cpus.length;
+  if (targetBuilds > 0) {
+    // Missing compatible motherboards by socket
+    const missingBySocket = new Map();
+    for (const u of unmatchedCpus) {
+      if (!missingBySocket.has(u.socket)) missingBySocket.set(u.socket, []);
+      missingBySocket.get(u.socket).push(u.part.name);
+    }
+    const avgMb = avgCostOf("Motherboard");
+    for (const [sock, names] of missingBySocket.entries()) {
+      restockNeeds.push({
+        label: `${sock} Motherboard`,
+        qty: names.length,
+        reason: `for ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}`,
+        estUnitCost: avgMb,
+      });
+    }
+    // Check essential & core build shortages vs total CPUs
+    for (const cat of ["RAM", "PSU", "Case", "Storage", "Cooler"]) {
+      const have = pool(cat).length;
+      if (have < targetBuilds) {
+        restockNeeds.push({
+          label: cat,
+          qty: targetBuilds - have,
+          reason: `have ${have} of ${targetBuilds} CPUs`,
+          estUnitCost: avgCostOf(cat),
+        });
+      }
+    }
+  }
+
+  return {
+    sets,
+    limiting: { category: fewest.category, count: fewest.count },
+    ratio: expectedRatio(record),
+    basedOnHistory: record.n >= MIN_SOLD_BUILDS,
+    unmatchedCpus,
+    restockNeeds,
+  };
 }

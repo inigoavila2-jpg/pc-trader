@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 
-import { Boxes, Wrench, Settings as SettingsIcon, Search, X, Trash2, PackageX, SlidersHorizontal } from "lucide-react";
+import { Boxes, Wrench, Settings as SettingsIcon, Search, X, Trash2, PackageX, SlidersHorizontal, Clock } from "lucide-react";
 import { fmt, today, uid } from "../data/model.js";
 import { FONT_DISPLAY, FONT_BODY, FONT_MONO, useTheme, STATUS_LABEL, StatusBadge, PhotoThumb, ConfirmModal, Card, Btn, IconBtn, Inp, Sel, PageHeader, DefectiveModal, QuickSellModal, EditPartModal, PartDetailSheet, PartGroupSheet } from "../components/index.js";
 import { CategoryManager } from "../components/CategoryManager.jsx";
@@ -42,14 +42,22 @@ export function Inventory({state,dispatch,toast,setTab,openLightbox,jumpRequest}
     return b?b.name:null;
   };
 
+  const daysInStock=p=>{
+    if(p.status!=="available"||!p.date)return 0;
+    const ms=Date.parse(String(p.date));
+    return Number.isFinite(ms)?Math.max(0,Math.floor((Date.now()-ms)/86400000)):0;
+  };
+  const agingCount=parts.filter(p=>daysInStock(p)>=30).length;
+
   const categoriesPresent=[...new Set(parts.map(p=>p.category))];
 
   const filtered=parts.filter(p=>{
-    if(statusFilter!=="all"&&p.status!==statusFilter)return false;
+    if(statusFilter==="aging"){if(daysInStock(p)<30)return false;}
+    else if(statusFilter!=="all"&&p.status!==statusFilter)return false;
     if(catFilter!=="all"&&p.category!==catFilter)return false;
     if(search&&!p.name.toLowerCase().includes(search.toLowerCase())&&!p.category.toLowerCase().includes(search.toLowerCase()))return false;
     return true;
-  }).sort((a,b)=>sortBy==="cost-high"?b.allocatedCost-a.allocatedCost:sortBy==="cost-low"?a.allocatedCost-b.allocatedCost:sortBy==="market-high"?b.marketValue-a.marketValue:sortBy==="status"?(STATUS_LABEL[a.status]||a.status).localeCompare(STATUS_LABEL[b.status]||b.status):a.name.localeCompare(b.name));
+  }).sort((a,b)=>sortBy==="oldest"?daysInStock(b)-daysInStock(a):sortBy==="cost-high"?b.allocatedCost-a.allocatedCost:sortBy==="cost-low"?a.allocatedCost-b.allocatedCost:sortBy==="market-high"?b.marketValue-a.marketValue:sortBy==="status"?(STATUS_LABEL[a.status]||a.status).localeCompare(STATUS_LABEL[b.status]||b.status):a.name.localeCompare(b.name));
 
   // Restocking the same item (e.g. buying 20 identical power cables) still creates 20
   // independently-trackable part records under the hood — each can still be sold, built, or
@@ -170,7 +178,7 @@ export function Inventory({state,dispatch,toast,setTab,openLightbox,jumpRequest}
       <Inp value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search by name or category…" icon={Search} aria-label="Search inventory"/>
       {!isPhone&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,190px),1fr))",gap:10}}>
         <Sel label="Sort inventory" value={sortBy} onChange={e=>setSortBy(e.target.value)} aria-label="Sort inventory">
-          <option value="name">Name A–Z</option><option value="cost-high">Cost: high to low</option><option value="cost-low">Cost: low to high</option><option value="market-high">Market value: high to low</option><option value="status">Status</option>
+          <option value="name">Name A–Z</option><option value="oldest">Oldest in stock</option><option value="cost-high">Cost: high to low</option><option value="cost-low">Cost: low to high</option><option value="market-high">Market value: high to low</option><option value="status">Status</option>
         </Sel>
         {(search||catFilter!=="all"||statusFilter!=="all"||bundleView)&&<Btn variant="ghost" icon={X} onClick={()=>{setSearch("");setCatFilter("all");setStatusFilter("all");setBundleView(false);}}>Clear filters</Btn>}
       </div>}
@@ -196,13 +204,21 @@ export function Inventory({state,dispatch,toast,setTab,openLightbox,jumpRequest}
             </Btn>
           );
         })}
+        {agingCount>0&&(
+          <Btn small variant={!bundleView&&statusFilter==="aging"?"primary":"ghost"} icon={Clock} onClick={()=>{setStatusFilter("aging");setBundleView(false);}}>
+            Aging 30d+
+            <span style={{background:!bundleView&&statusFilter==="aging"?"rgba(255,255,255,0.22)":t.warningSoft,color:!bundleView&&statusFilter==="aging"?"inherit":t.warning,borderRadius:99,padding:"1px 6px",fontSize:10.5,marginLeft:2}}>
+              {agingCount}
+            </span>
+          </Btn>
+        )}
         <Btn small variant={bundleView?"primary":"ghost"} icon={Boxes} onClick={()=>setBundleView(true)}>Bundles</Btn>
       </div>}
 
       {isPhone&&<div style={{display:"flex",gap:8,alignItems:"center"}}>
         <Btn variant="ghost" icon={SlidersHorizontal} onClick={()=>setFiltersOpen(true)} style={{flex:1}}>Filters{(catFilter!=="all"||statusFilter!=="all"||bundleView)?" · Active":""}</Btn>
         <Sel label="Sort inventory" value={sortBy} onChange={e=>setSortBy(e.target.value)} aria-label="Sort inventory">
-          <option value="name">Name A–Z</option><option value="cost-high">Cost: high to low</option><option value="cost-low">Cost: low to high</option><option value="market-high">Market value: high to low</option><option value="status">Status</option>
+          <option value="name">Name A–Z</option><option value="oldest">Oldest in stock</option><option value="cost-high">Cost: high to low</option><option value="cost-low">Cost: low to high</option><option value="market-high">Market value: high to low</option><option value="status">Status</option>
         </Sel>
         {filtersOpen&&<div style={{position:"fixed",inset:0,zIndex:1500,background:t.overlay,display:"flex",alignItems:"flex-end"}} onClick={()=>setFiltersOpen(false)}>
           <div role="dialog" aria-modal="true" aria-label="Inventory filters" onClick={e=>e.stopPropagation()} style={{width:"100%",maxHeight:"85dvh",overflowY:"auto",overscrollBehaviorY:"contain",background:t.bgElevated,borderRadius:"18px 18px 0 0",padding:"20px 16px calc(20px + env(safe-area-inset-bottom))"}}>
@@ -210,7 +226,7 @@ export function Inventory({state,dispatch,toast,setTab,openLightbox,jumpRequest}
             <div style={{color:t.textMuted,fontSize:12,fontWeight:600,marginBottom:8}}>Category</div>
             <div style={{display:"flex",gap:7,flexWrap:"wrap",marginBottom:16}}><Btn small variant={catFilter==="all"?"primary":"ghost"} onClick={()=>setCatFilter("all")}>All categories</Btn>{categoriesPresent.map(c=><Btn key={c} small variant={catFilter===c?"primary":"ghost"} onClick={()=>setCatFilter(c)}>{c}</Btn>)}</div>
             <div style={{color:t.textMuted,fontSize:12,fontWeight:600,marginBottom:8}}>Status</div>
-            <div style={{display:"flex",gap:7,flexWrap:"wrap",marginBottom:16}}>{["all","available","in_build","sold","defective"].map(f=><Btn key={f} small variant={!bundleView&&statusFilter===f?"primary":"ghost"} onClick={()=>{setStatusFilter(f);setBundleView(false);}}>{f==="all"?`All (${parts.length})`:`${f.replace("_"," ")} (${parts.filter(p=>p.status===f).length})`}</Btn>)}<Btn small variant={bundleView?"primary":"ghost"} icon={Boxes} onClick={()=>setBundleView(true)}>Bundles</Btn></div>
+            <div style={{display:"flex",gap:7,flexWrap:"wrap",marginBottom:16}}>{["all","available","in_build","sold","defective"].map(f=><Btn key={f} small variant={!bundleView&&statusFilter===f?"primary":"ghost"} onClick={()=>{setStatusFilter(f);setBundleView(false);}}>{f==="all"?`All (${parts.length})`:`${f.replace("_"," ")} (${parts.filter(p=>p.status===f).length})`}</Btn>)}{agingCount>0&&<Btn small variant={!bundleView&&statusFilter==="aging"?"primary":"ghost"} icon={Clock} onClick={()=>{setStatusFilter("aging");setBundleView(false);}}>Aging 30d+ ({agingCount})</Btn>}<Btn small variant={bundleView?"primary":"ghost"} icon={Boxes} onClick={()=>setBundleView(true)}>Bundles</Btn></div>
             <div style={{display:"flex",gap:8}}><Btn onClick={()=>setFiltersOpen(false)} style={{flex:1}}>Show {bundleView?bundles.length:filtered.length} results</Btn>{(catFilter!=="all"||statusFilter!=="all"||bundleView||search)&&<Btn variant="ghost" onClick={()=>{setSearch("");setCatFilter("all");setStatusFilter("all");setBundleView(false);}}>Clear</Btn>}</div>
           </div>
         </div>}
@@ -267,6 +283,7 @@ export function Inventory({state,dispatch,toast,setTab,openLightbox,jumpRequest}
           {groupedCards.map((group,i)=>{
             const p=group[0]; // representative — identical across the whole group by definition
             const count=group.length;
+            const ageDays=Math.max(...group.map(daysInStock));
             const potential=p.marketValue-p.allocatedCost;
             const onCardClick=count>1?()=>setViewingGroup(group):()=>setViewing(p);
             const ariaLabel=`${p.name}, ${p.category}, ${STATUS_LABEL[p.status]||p.status}, ${fmt(p.allocatedCost)}${count>1?` each, ${count} units`:""}`;
@@ -284,6 +301,10 @@ export function Inventory({state,dispatch,toast,setTab,openLightbox,jumpRequest}
                     <img src={p.photoUrl} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>
                   ):(
                     <Wrench size={24} strokeWidth={1.5} color={t.textFaint}/>
+                  )}
+                  {ageDays>=30&&(
+                    <div style={{position:"absolute",top:6,left:6,background:ageDays>=60?t.negative:t.warning,color:"#FFFFFF",fontSize:10,fontWeight:800,
+                      padding:"2px 7px",borderRadius:99,boxShadow:t.shadowSm}}>{ageDays}d</div>
                   )}
                   {count>1&&(
                     <div style={{position:"absolute",top:6,right:6,background:t.accentStrong,color:t.accentContrast,fontSize:11,fontWeight:800,

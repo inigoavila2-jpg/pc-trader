@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 
-import { Lightbulb, ChevronDown, ChevronUp, Hammer } from "lucide-react";
+import { Lightbulb, ChevronDown, ChevronUp, Hammer, CheckCircle2, ShoppingCart } from "lucide-react";
 
 import { fmt, today, uid } from "../data/model.js";
 import { buildRecord, planBuilds, plannedBuildFor } from "../data/buildPlanner.js";
@@ -54,10 +54,15 @@ export function BuildPlanner({state,dispatch,toast}) {
               <div style={muted}>Not enough parts yet. You're short on <strong>{plan.limiting.category}</strong>. A build needs a CPU, motherboard, RAM, PSU and case.</div>
             ):(<>
               <div style={{...muted,fontSize:12,marginBottom:8}}>
-                {plan.sets.length} possible build{plan.sets.length===1?"":"s"}, limited by {plan.limiting.category}. Matched by value, not compatibility, so check the CPU, motherboard and RAM fit before you build.
+                {plan.sets.length} possible build{plan.sets.length===1?"":"s"}, limited by {plan.limiting.category}. CPU and motherboard sockets are matched when recognized; still double-check RAM and case clearance.
               </div>
               {plan.sets.slice(0,5).map((set,i)=>(
                 <div key={set.parts.map(p=>p.id).join()} style={{border:`1px solid ${t.border}`,borderRadius:10,padding:12,marginBottom:8}}>
+                  {set.socket&&(
+                    <div style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:11,fontWeight:700,color:t.positive,background:t.positiveSoft,border:`1px solid ${t.positiveSoftBorder}`,borderRadius:99,padding:"2px 8px",marginBottom:8}}>
+                      <CheckCircle2 size={12}/>{set.socket} matched
+                    </div>
+                  )}
                   <div style={{fontSize:12.5,color:t.text,lineHeight:1.6}}>
                     {set.parts.map(p=><div key={p.id}><span style={{color:t.textMuted}}>{p.category}</span> · {p.name}</div>)}
                   </div>
@@ -73,6 +78,29 @@ export function BuildPlanner({state,dispatch,toast}) {
               {plan.sets.length>5&&<div style={{...muted,fontSize:12}}>and {plan.sets.length-5} more.</div>}
             </>)}
           </div>
+
+          {plan.restockNeeds?.length>0&&(
+            <div>
+              <div style={{fontWeight:700,fontSize:13,color:t.text,marginBottom:6,display:"flex",alignItems:"center",gap:6}}>
+                <ShoppingCart size={14} style={{color:t.accent}}/>Restock to unlock more builds
+              </div>
+              <div style={{border:`1px solid ${t.border}`,borderRadius:10,padding:"4px 12px"}}>
+                {plan.restockNeeds.map((item,idx)=>(
+                  <div key={item.label} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,fontSize:12.5,padding:"7px 0",borderTop:idx===0?"none":`1px solid ${t.border}`,color:t.text}}>
+                    <div>
+                      <strong>{item.qty}× {item.label}</strong>
+                      <span style={{color:t.textMuted,marginLeft:6,fontSize:11.5}}>{item.reason}</span>
+                    </div>
+                    {item.estUnitCost>0&&(
+                      <span style={{fontFamily:FONT_MONO,fontSize:12,color:t.textMuted,whiteSpace:"nowrap"}}>
+                        ~{fmt(item.estUnitCost*item.qty)}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {unsold.length>0&&(
             <div>
