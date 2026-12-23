@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
+      "/auth": "http://localhost:3001",
       "/data": "http://localhost:3001",
       "/photo": "http://localhost:3001",
       "/backup": "http://localhost:3001",

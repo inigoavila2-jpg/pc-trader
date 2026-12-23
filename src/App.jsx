@@ -3,14 +3,14 @@ import { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { AIAgentChatbox } from "./components/AIAgentChatbox";
 import { fmt } from "./data/model.js";
 import { useAppData } from "./data/useAppData.js";
-import { Search } from "lucide-react";
+import { Search, Lock } from "lucide-react";
 
-import { THEME, buildTheme, FONT_BODY, FONT_MONO, ThemeCtx, ToastContainer, AnimNum, Lightbox, IconBtn, QuickActionsFab, ALL_TABS, TAB_ICON, GlobalSearchModal, BrandMark, SyncStatus, LoadingScreen, ErrorScreen } from "./components/index.js";
+import { THEME, buildTheme, FONT_BODY, FONT_MONO, ThemeCtx, ToastContainer, AnimNum, Lightbox, IconBtn, QuickActionsFab, ALL_TABS, TAB_ICON, GlobalSearchModal, BrandMark, SyncStatus, LoadingScreen, ErrorScreen, LockScreen } from "./components/index.js";
 import { useMediaQuery, usePersistentState, useToast } from "./hooks/appHooks.js";
 import { Dashboard, Buy, Inventory, Builds, Sell, History, Settings, NetWorthHistory } from "./pages/lazyPages.js";
 
 export default function App() {
-  const { state, dispatch, loadStatus, saveStatus } = useAppData();
+  const { state, dispatch, loadStatus, saveStatus, reload, lock } = useAppData();
 
   const [tab,setActiveTab]=useState("Dashboard");
   const [visitedTabs,setVisitedTabs]=useState(["Dashboard"]);
@@ -72,6 +72,7 @@ export default function App() {
   );
 
   if(loadStatus==="loading")return <LoadingScreen t={t}/>;
+  if(loadStatus==="locked")return <LockScreen t={t} onUnlock={reload}/>;
   if(loadStatus==="error")return <ErrorScreen t={t}/>;
 
   const contentMaxWidth=isDesktop?1120:740;
@@ -163,7 +164,10 @@ export default function App() {
                   <span style={{color:t.textMuted}}>Profit</span>
                   <span style={{fontFamily:FONT_MONO,fontWeight:700,color:totalProfit>=0?t.positive:t.warning}}>{fmt(totalProfit)}</span>
                 </div>
-                <SyncStatus saveStatus={saveStatus} t={t}/>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+                  <SyncStatus saveStatus={saveStatus} t={t}/>
+                  <IconBtn icon={Lock} label="Lock app" onClick={lock} variant="surface" size={28} iconSize={13}/>
+                </div>
               </div>
             </nav>
 
@@ -190,6 +194,7 @@ export default function App() {
                     <div style={{fontFamily:FONT_MONO,fontWeight:700,color:totalProfit>=0?t.positive:t.warning,fontSize:13}}>{fmt(totalProfit)}</div>
                   </div>}
                   <SyncStatus saveStatus={saveStatus} t={t} compact/>
+                  <IconBtn icon={Lock} label="Lock app" onClick={lock} variant="surface" size={32} iconSize={14}/>
                 </div>
               </div>
             </div>

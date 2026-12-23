@@ -4,8 +4,9 @@ import { reducer } from "./reducer.js";
 
 export function useAppData() {
   const [state,setState]=useState(null);
-  const [loadStatus,setLoadStatus]=useState("loading"); // loading | ready | error
+  const [loadStatus,setLoadStatus]=useState("loading"); // loading | locked | ready | error
   const [saveStatus,setSaveStatus]=useState("idle"); // idle | saving | error
+  const [reloadNonce,setReloadNonce]=useState(0);
   const saveTimer=useRef(null);
   const hasLoaded=useRef(false);
   const pendingSaveIntent=useRef(null);
@@ -16,11 +17,34 @@ export function useAppData() {
   const themeWritePending=useRef(false);
   const skipNextStateSave=useRef(false);
 
-  // Load the shared app state once from the server.
+  const reload=useCallback(()=>{
+    hasLoaded.current=false;
+    setLoadStatus("loading");
+    setReloadNonce(n=>n+1);
+  },[]);
+
+  const lock=useCallback(async()=>{
+    clearTimeout(saveTimer.current);
+    hasLoaded.current=false;
+    try{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});}catch{}
+    setState(null);
+    setLoadStatus("locked");
+  },[]);
+
+  // Load the shared app state once from the server (or again right after unlocking).
   useEffect(()=>{
-    fetch("/data")
-      .then(r=>{if(!r.ok)throw new Error(`Server returned ${r.status}`);return r.json();})
+    let cancelled=false;
+    fetch("/data",{credentials:"same-origin",cache:"no-store"})
+      .then(r=>{
+        if(r.status===401){
+          if(!cancelled)setLoadStatus("locked");
+          return null;
+        }
+        if(!r.ok)throw new Error(`Server returned ${r.status}`);
+        return r.json();
+      })
       .then(json=>{
+        if(cancelled||json===null)return;
         let loadedState = json&&Object.keys(json).length?{...initialState,...json}:initialState;
         if(loadedState.businessCash===undefined && loadedState.liquidCash!==undefined) {
           loadedState.businessCash = loadedState.liquidCash;
@@ -90,10 +114,12 @@ export function useAppData() {
         hasLoaded.current=true;
       })
       .catch(err=>{
+        if(cancelled)return;
         console.error("Failed to load data:",err);
         setLoadStatus("error");
       });
-  },[]);
+    return()=>{cancelled=true;};
+  },[reloadNonce]);
 
   // Keep a daily snapshot even when the app stays open across midnight without a business action.
   useEffect(()=>{
@@ -157,12 +183,18 @@ export function useAppData() {
         }
         const response=await fetch("/data",{
           method:"POST",
+          credentials:"same-origin",
           headers:{
             "Content-Type":"application/json",
             ...(saveIntent?{"X-PC-Trader-Intent":saveIntent}:{}),
           },
           body:JSON.stringify(payload),
         });
+        if(response.status===401){
+          hasLoaded.current=false;
+          setLoadStatus("locked");
+          return;
+        }
         if(!response.ok)throw new Error(`Server returned ${response.status}`);
         setSaveStatus("idle");
         if(saveIntentVersion.current===intentVersion)pendingSaveIntent.current=null;
@@ -185,7 +217,8 @@ export function useAppData() {
       if(disposed||syncing||themeWritePending.current||document.visibilityState==="hidden")return;
       syncing=true;
       try{
-        const response=await fetch("/data/theme",{cache:"no-store"});
+        const response=await fetch("/data/theme",{cache:"no-store",credentials:"same-origin"});
+        if(response.status===401){hasLoaded.current=false;setLoadStatus("locked");return;}
         if(!response.ok)return;
         const remote=await response.json();
         if(disposed)return;
@@ -226,5 +259,5 @@ export function useAppData() {
     };
   },[loadStatus]);
 
-  return { state, dispatch, loadStatus, saveStatus };
+  return { state, dispatch, loadStatus, saveStatus, reload, lock };
 }

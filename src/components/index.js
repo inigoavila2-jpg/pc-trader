@@ -76,6 +76,7 @@ export { BrandMark } from "./BrandMark.jsx";
 export { SyncStatus } from "./SyncStatus.jsx";
 export { LoadingScreen } from "./LoadingScreen.jsx";
 export { ErrorScreen } from "./ErrorScreen.jsx";
+export { LockScreen } from "./LockScreen.jsx";
 export { AIAgentChatbox } from "./AIAgentChatbox.jsx";
 export { FullBackupCard } from "./FullBackupCard.jsx";
 export { MaxPriceCard } from "./MaxPriceCard.jsx";
