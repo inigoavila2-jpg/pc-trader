@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { today, normalizeAccount } from "../../data/model.js";
+import { today, normalizeAccount, parseAppDate } from "../../data/model.js";
 import { summarizeProfitByLane } from "../../data/saleLanes.js";
 import { useTheme } from "../../components/index.js";
 
@@ -109,8 +109,13 @@ export function useHistoryModel(props) {
       const q=search.toLowerCase();
       if(!s.name.toLowerCase().includes(q)&&!(s.buyerName||"").toLowerCase().includes(q))return false;
     }
-    if(dateFrom&&new Date(s.date)<new Date(dateFrom))return false;
-    if(dateTo&&new Date(s.date)>new Date(dateTo))return false;
+    if(dateFrom||dateTo){
+      const saleDate=parseAppDate(s.date);
+      const fromDate=dateFrom?parseAppDate(dateFrom):null;
+      const toDate=dateTo?parseAppDate(dateTo):null;
+      if(fromDate&&saleDate&&saleDate<fromDate)return false;
+      if(toDate&&saleDate&&saleDate>toDate)return false;
+    }
     if(plFilter==="profit"&&s.profit<0)return false;
     if(plFilter==="loss"&&s.profit>=0)return false;
     return true;

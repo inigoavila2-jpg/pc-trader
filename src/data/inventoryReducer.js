@@ -103,24 +103,32 @@ export function inventoryReducer(state, action) {
     case "DELETE_BUILD": {
           const {buildId,returnParts}=action;
           const build=state.builds.find(b=>b.id===buildId);
+          if(!build)return state;
+          // Sold or dissolved builds no longer own their parts — remove only the build record.
+          if(build.sold||build.dissolved){
+            return {...state, builds: state.builds.filter(b=>b.id!==buildId)};
+          }
+          const ownedIds=new Set(build.partIds||[]);
           return {...state,
             builds: state.builds.filter(b=>b.id!==buildId),
             parts: returnParts
-              ? state.parts.map(p=>build?.partIds.includes(p.id)
+              ? state.parts.map(p=>ownedIds.has(p.id)&&p.status==="in_build"
                   ? {...p,status:"available",history:[...p.history,{date:today(),event:`Build "${build.name}" deleted — returned to inventory`}]}
                   : p)
-              : state.parts.filter(p=>!build?.partIds.includes(p.id))
+              : state.parts.filter(p=>!(ownedIds.has(p.id)&&p.status==="in_build"))
           };
         }
     
-        // mode "parts-too" removes the bundle and every part that came from it.
+        // mode "parts-too" removes the bundle and its unallocated parts (never deleting sold or in_build parts).
         // mode "keep-loose" removes only the bundle record, leaving its parts in inventory as untracked single parts.
     case "DELETE_BUNDLE": {
           const {bundleId,mode}=action;
           if(mode==="parts-too"){
             return {...state,
               bundles: state.bundles.filter(b=>b.id!==bundleId),
-              parts: state.parts.filter(p=>p.bundleId!==bundleId)
+              parts: state.parts
+                .filter(p=>p.bundleId!==bundleId || p.status==="in_build" || p.status==="sold")
+                .map(p=>p.bundleId===bundleId ? {...p,bundleId:null,source:"Untracked (bundle deleted)"} : p)
             };
           }
           return {...state,

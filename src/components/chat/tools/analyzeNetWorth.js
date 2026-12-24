@@ -121,6 +121,7 @@ export function analyzeNetWorth(toolInput, context) {
 
     const delta = {
       businessCash: end.businessCash - start.businessCash,
+      cashOnHand: (end.cashOnHand || 0) - (start.cashOnHand || 0),
       inventoryMarketValue: end.inventoryMarketValue - start.inventoryMarketValue,
       outstandingReceivables: end.outstandingReceivables - start.outstandingReceivables,
       totalDebt: end.totalDebt - start.totalDebt,
@@ -128,7 +129,8 @@ export function analyzeNetWorth(toolInput, context) {
     };
 
     const contributors = [
-      { name: 'Business cash', impact: delta.businessCash },
+      { name: 'Business bank', impact: delta.businessCash },
+      { name: 'Cash on hand', impact: delta.cashOnHand },
       { name: 'Inventory market value', impact: delta.inventoryMarketValue },
       { name: 'Outstanding receivables', impact: delta.outstandingReceivables },
       { name: 'Debt reduction', impact: -delta.totalDebt },

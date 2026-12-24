@@ -1,4 +1,5 @@
 import { cbUid, cbToday, cbFmt } from "../utils.js";
+import { normalizeAccount, accountLabel } from "../../../data/model.js";
 
 
 export async function handleActionsTool(toolName, toolInput, ctx) {
@@ -45,40 +46,53 @@ export async function handleActionsTool(toolName, toolInput, ctx) {
 
 
           case 'add_income': {
-            const { amount, description, wallet } = toolInput;
-            if (!amount || amount <= 0) return 'Missing or invalid amount — ask the user how much.';
-            const safeWallet = wallet === 'personal' ? 'personal' : 'business';
-            dispatch({ type: 'ADD_INCOME', amount, description: description || 'Income', wallet: safeWallet });
-            toast?.(`+${cbFmt(amount)} added to ${safeWallet} wallet ✓`, 'success');
-            return `Logged ${cbFmt(amount)} income to the ${safeWallet} wallet for "${description || 'income'}". Wallet updated.`;
+            const { amount, description, wallet, account } = toolInput;
+            const num = Number(amount);
+            if (!Number.isFinite(num) || num <= 0) return 'Missing or invalid amount — ask the user how much.';
+            const acc = normalizeAccount(account || wallet);
+            const label = accountLabel(acc);
+            dispatch({ type: 'ADD_INCOME', amount: num, description: description || 'Income', wallet: 'business', account: acc });
+            toast?.(`+${cbFmt(num)} added to ${label} ✓`, 'success');
+            return `Logged ${cbFmt(num)} income to ${label} for "${description || 'income'}". Balance updated.`;
           }
 
 
           case 'log_expense': {
-            const { amount, description, wallet } = toolInput;
-            if (!amount || amount <= 0) return 'Missing or invalid amount — ask the user how much.';
-            const safeWallet = wallet === 'personal' ? 'personal' : 'business';
-            const expenseType = safeWallet === 'personal' ? 'personal_draw' : 'business';
-            dispatch({ type: 'ADD_EXPENSE', expenseType, amount, description: description || 'Expense', wallet: safeWallet });
-            toast?.(`-${cbFmt(amount)} logged from ${safeWallet} wallet ✓`, 'warn');
-            return `Logged a ${cbFmt(amount)} expense from the ${safeWallet} wallet for "${description || 'expense'}". Wallet updated.`;
+            const { amount, description, wallet, account, category } = toolInput;
+            const num = Number(amount);
+            if (!Number.isFinite(num) || num <= 0) return 'Missing or invalid amount — ask the user how much.';
+            const acc = normalizeAccount(account || wallet);
+            const label = accountLabel(acc);
+            dispatch({ type: 'ADD_EXPENSE', expenseType: 'business', amount: num, description: description || 'Expense', wallet: 'business', account: acc, category: category || '' });
+            toast?.(`-${cbFmt(num)} logged from ${label} ✓`, 'warn');
+            return `Logged a ${cbFmt(num)} expense from ${label} for "${description || 'expense'}". Balance updated.`;
           }
 
 
           case 'transfer_funds': {
             const { amount, direction } = toolInput;
-            if (!amount || amount <= 0) return 'Missing or invalid amount — ask the user how much.';
-            const safeDirection = direction === 'to_business' ? 'to_business' : 'to_personal';
-            dispatch({ type: 'TRANSFER_FUNDS', amount, direction: safeDirection });
-            toast?.(`Transferred ${cbFmt(amount)} ✓`, 'success');
-            return `Transferred ${cbFmt(amount)} ${safeDirection === 'to_personal' ? 'from the business wallet to the personal wallet' : 'from the personal wallet to the business wallet'}.`;
+            const num = Number(amount);
+            if (!Number.isFinite(num) || num <= 0) return 'Missing or invalid amount — ask the user how much.';
+            const rawDir = String(direction || '').trim().toLowerCase();
+            const safeDirection = (rawDir === 'cash_to_bank' || rawDir === 'to_business' || rawDir === 'to_bank')
+              ? 'cash_to_bank'
+              : (rawDir === 'bank_to_cash' || rawDir === 'to_personal' || rawDir === 'to_cash')
+                ? 'bank_to_cash'
+                : null;
+            if (!safeDirection) return 'Invalid transfer direction — use "bank_to_cash" or "cash_to_bank".';
+            dispatch({ type: 'TRANSFER_FUNDS', amount: num, direction: safeDirection });
+            toast?.(`Transferred ${cbFmt(num)} ✓`, 'success');
+            return `Transferred ${cbFmt(num)} ${safeDirection === 'bank_to_cash' ? 'from Business Bank to Cash on Hand' : 'from Cash on Hand to Business Bank'}.`;
           }
 
 
           case 'query_wallet_balances': {
+            const businessBank = Number(liveState.businessCash || 0);
+            const cashOnHand = Number(liveState.cashOnHand || 0);
             return JSON.stringify({
-              businessWallet: liveState.businessCash || 0,
-              personalWallet: liveState.personalCash || 0,
+              businessBank,
+              cashOnHand,
+              totalLiquid: businessBank + cashOnHand,
             });
           }
 

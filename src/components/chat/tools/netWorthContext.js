@@ -43,6 +43,7 @@ export async function createNetWorthContext(liveState) {
     date: dateKey(s?.date),
     netWorth: Number(s?.netWorth || 0),
     businessCash: Number(s?.businessCash || 0),
+    cashOnHand: Number(s?.cashOnHand || 0),
     inventoryCost: Number(s?.inventoryCost || 0),
     inventoryMarketValue: Number(s?.inventoryMarketValue || 0),
     outstandingReceivables: Number(s?.outstandingReceivables || 0),
@@ -68,6 +69,7 @@ export async function createNetWorthContext(liveState) {
     }, 0);
     const inventoryCost = active.reduce((sum, p) => sum + Number(p?.allocatedCost || 0), 0);
     const businessCash = Number(dbState.businessCash || 0);
+    const cashOnHand = Number(dbState.cashOnHand || 0);
     const outstandingReceivables = Number(dbState.outstandingReceivables || 0);
     const totalDebt = Number(dbState.totalDebt || 0);
     return {
@@ -76,29 +78,41 @@ export async function createNetWorthContext(liveState) {
       capturedAt: new Date().toISOString(),
       source: 'live_current_state',
       businessCash,
+      cashOnHand,
       inventoryCost,
       inventoryMarketValue,
       outstandingReceivables,
       totalDebt,
-      netWorth: businessCash + inventoryMarketValue + outstandingReceivables - totalDebt,
+      netWorth: businessCash + cashOnHand + inventoryMarketValue + outstandingReceivables - totalDebt,
       activeInventoryCount: active.length,
     };
   })();
 
-  const transactionCashDelta = (txn) => {
+  const transactionAccountDeltas = (txn) => {
     const amount = Number(txn?.amount || 0);
     const wallet = txn?.wallet || 'business';
+    const isCash = txn?.account === 'cash';
     switch (txn?.type) {
-      case 'PURCHASE': return wallet === 'business' ? -amount : 0;
-      case 'SALE': return wallet === 'business' ? amount : 0;
-      case 'EXPENSE': return wallet === 'business' ? -amount : 0;
-      case 'INCOME': return wallet === 'business' ? amount : 0;
-      case 'TRANSFER':
-        if (txn?.from === 'business') return -amount;
-        if (txn?.to === 'business') return amount;
-        return 0;
-      case 'REVERSAL': return wallet === 'business' ? -amount : 0;
-      default: return 0;
+      case 'PURCHASE':
+      case 'EXPENSE':
+      case 'REVERSAL':
+        if (wallet !== 'business') return { bank: 0, cash: 0 };
+        return isCash ? { bank: 0, cash: -amount } : { bank: -amount, cash: 0 };
+      case 'SALE':
+      case 'INCOME':
+        if (wallet !== 'business') return { bank: 0, cash: 0 };
+        return isCash ? { bank: 0, cash: amount } : { bank: amount, cash: 0 };
+      case 'TRANSFER': {
+        const from = txn?.from || txn?.transferFrom;
+        const to = txn?.to || txn?.transferTo;
+        if ((from === 'bank' || from === 'business') && to === 'cash') return { bank: -amount, cash: amount };
+        if (from === 'cash' && (to === 'bank' || to === 'business')) return { bank: amount, cash: -amount };
+        if (from === 'business') return { bank: -amount, cash: 0 };
+        if (to === 'business') return { bank: amount, cash: 0 };
+        return { bank: 0, cash: 0 };
+      }
+      default:
+        return { bank: 0, cash: 0 };
     }
   };
 
@@ -106,13 +120,17 @@ export async function createNetWorthContext(liveState) {
     const key = dateKey(targetDate);
     if (!key) return null;
 
-    // Reverse all business-cash movements after the requested day.
+    // Reverse all business bank & cash-on-hand movements after the requested day.
     // Transactions on the requested day remain included in the historical balance,
     // so the reconstructed snapshot represents the end of that calendar day.
-    const cashAfterTarget = transactions
+    const afterDeltas = transactions
       .filter(txn => dateKey(txn?.date) > key)
-      .reduce((sum, txn) => sum + transactionCashDelta(txn), 0);
-    const businessCash = Number(dbState.businessCash || 0) - cashAfterTarget;
+      .reduce((acc, txn) => {
+        const d = transactionAccountDeltas(txn);
+        return { bank: acc.bank + d.bank, cash: acc.cash + d.cash };
+      }, { bank: 0, cash: 0 });
+    const businessCash = Number(dbState.businessCash || 0) - afterDeltas.bank;
+    const cashOnHand = Number(dbState.cashOnHand || 0) - afterDeltas.cash;
 
     const activeAtDate = [];
     for (const part of parts) {
@@ -176,6 +194,7 @@ export async function createNetWorthContext(liveState) {
     const totalDebt = Number(dbState.totalDebt || 0);
     const netWorth =
       businessCash +
+      cashOnHand +
       inventoryMarketValue +
       outstandingReceivables -
       totalDebt;
@@ -186,6 +205,7 @@ export async function createNetWorthContext(liveState) {
       capturedAt: null,
       source: 'reconstructed',
       businessCash,
+      cashOnHand,
       inventoryCost,
       inventoryMarketValue,
       outstandingReceivables,

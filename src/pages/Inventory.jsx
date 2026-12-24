@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 
 import { Boxes, Wrench, Settings as SettingsIcon, Search, X, Trash2, PackageX, SlidersHorizontal, Clock } from "lucide-react";
-import { fmt, today, uid } from "../data/model.js";
+import { fmt, today, uid, parseAppDate } from "../data/model.js";
 import { FONT_DISPLAY, FONT_BODY, FONT_MONO, useTheme, STATUS_LABEL, StatusBadge, PhotoThumb, ConfirmModal, Card, Btn, IconBtn, Inp, Sel, PageHeader, DefectiveModal, QuickSellModal, EditPartModal, PartDetailSheet, PartGroupSheet } from "../components/index.js";
 import { CategoryManager } from "../components/CategoryManager.jsx";
 import { Builds } from "./Builds.jsx";
@@ -43,9 +43,9 @@ export function Inventory({state,dispatch,toast,setTab,openLightbox,jumpRequest}
   };
 
   const daysInStock=p=>{
-    if(p.status!=="available"||!p.date)return 0;
-    const ms=Date.parse(String(p.date));
-    return Number.isFinite(ms)?Math.max(0,Math.floor((Date.now()-ms)/86400000)):0;
+    if(p.status!=="available")return 0;
+    const d=parseAppDate(p.date||p.history?.[0]?.date);
+    return d?Math.max(0,Math.floor((Date.now()-d.getTime())/86400000)):0;
   };
   const agingCount=parts.filter(p=>daysInStock(p)>=30).length;
 

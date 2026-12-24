@@ -10,12 +10,16 @@ const LOCKOUT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const DEFAULT_PASSCODE_HASH =
   "390b4da12c7c29f24ef9ac2df5011339:99c1f32ffa6c91723f52da096b58f6a7c8c1b95fe3fc524446ea3dce5167e7ed";
 
+// Ephemeral per-process fallback secret if no env secret is configured (never a hardcoded git string).
+const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString("hex");
+
 function getSessionSecret() {
   const seed =
     process.env.SESSION_SECRET ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
     process.env.SUPABASE_KEY ||
-    DEFAULT_PASSCODE_HASH;
+    EPHEMERAL_SESSION_SECRET;
   return crypto.createHash("sha256").update(`pc-trader-session:${seed}`).digest();
 }
 
@@ -71,7 +75,13 @@ function parseCookies(cookieHeader) {
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    if (key) out[key] = decodeURIComponent(val);
+    if (key) {
+      try {
+        out[key] = decodeURIComponent(val);
+      } catch {
+        out[key] = val;
+      }
+    }
   }
   return out;
 }

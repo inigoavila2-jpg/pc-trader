@@ -33,7 +33,7 @@ export function salesReducer(state, action) {
     case "UNDO_SALE": {
           const {saleId,reason,buildDisposition}=action; // buildDisposition: "reactivate" | "disassemble" — only meaningful when sale.buildId is set
           const sale=state.sales.find(s=>s.id===saleId);
-          if(!sale)return state;
+          if(!sale||sale.returned||sale.deleted)return state;
           const kind=action.kind||returnKindOf({returned:true,returnReason:reason}); // "mistake" | "customer" | "" (not sorted yet)
           const returnCost=kind==="customer"?Math.max(0,Number(action.returnCost)||0):0;
           let parts=state.parts;
@@ -78,7 +78,7 @@ export function salesReducer(state, action) {
     // Sorts an older return (one that was never labelled) as a mistake or a customer return. Only once per sale.
     case "CLASSIFY_RETURN": {
           const sale=state.sales.find(s=>s.id===action.saleId);
-          if(!sale||!sale.returned||returnKindOf(sale))return state;
+          if(!sale||!sale.returned||sale.deleted||returnKindOf(sale))return state;
           const kind=action.kind==="customer"?"customer":"mistake";
           const returnCost=kind==="customer"?Math.max(0,Number(action.returnCost)||0):0;
           const returnReason=kind==="mistake"?"Incorrect sale entry":(action.reason||sale.returnReason||"");
@@ -118,12 +118,12 @@ export function salesReducer(state, action) {
     case "DELETE_SALE": {
           const {saleId,mode,buildDisposition}=action; // buildDisposition: "reactivate" | "disassemble" — only meaningful when sale.buildId is set
           const sale=state.sales.find(s=>s.id===saleId);
-          if(!sale)return state;
+          if(!sale||sale.returned||sale.deleted)return state;
           let parts=state.parts;
           let builds=state.builds;
           let cashReversal=0;
           let extraTxns=[];
-          if(mode==="undo-and-return"){
+          if(mode==="undo-and-return"&&!sale.returned){
             if(sale.buildId){
               const build=state.builds.find(b=>b.id===sale.buildId);
               const disposition=buildDisposition||"disassemble"; // safe default, matches UNDO_SALE
@@ -143,11 +143,8 @@ export function salesReducer(state, action) {
                 ? {...p,status:"available",soldTo:"",history:[...p.history,{date:today(),event:"Sale record deleted — returned to inventory"}]}
                 : p);
             }
-            // Only pull the cash back if it hasn't already been reversed by an earlier undo on this sale.
-            if(!sale.returned){
-              cashReversal=Number(sale.salePrice||0);
-              extraTxns=[{id:uid(),type:"REVERSAL",amount:cashReversal,description:`Sale deleted & returned: ${sale.name}`,wallet:"business",account:normalizeAccount(sale.paymentAccount||sale.account),date:today()}];
-            }
+            cashReversal=Number(sale.salePrice||0);
+            extraTxns=[{id:uid(),type:"REVERSAL",amount:cashReversal,description:`Sale deleted & returned: ${sale.name}`,wallet:"business",account:normalizeAccount(sale.paymentAccount||sale.account),date:today()}];
           }
           const base={...state,parts,builds,transactions:[...extraTxns,...(state.transactions||[])],
             sales: state.sales.map(s=>s.id===saleId?{...s,deleted:true,deletedAt:today(),returned:mode==="undo-and-return"||s.returned}:s)
