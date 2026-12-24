@@ -10,10 +10,11 @@ function registerBackupRoutes(app) {
     if (running) return res.status(429).json({ error: "A backup is already being prepared. Wait a minute and try again." });
     running = true;
     try {
-      const { buffer, summary } = await buildFullBackup({
+      const { stream, summary } = await buildFullBackup({
         supabase,
         bucket: STORAGE_BUCKET,
         loadState: loadStateFromSupabase,
+        stream: true,
       });
       const { rows, ...counts } = summary;
       res.set({
@@ -25,7 +26,12 @@ function registerBackupRoutes(app) {
           photosMissingFromStorage: counts.photosMissingFromStorage.length,
         }),
       });
-      res.send(buffer);
+      await new Promise((resolve, reject) => {
+        stream.on("error", reject);
+        res.on("finish", resolve);
+        res.on("close", resolve);
+        stream.pipe(res);
+      });
     } catch (err) {
       console.error("Full backup failed:", err.message);
       res.status(500).json({ error: err.message });

@@ -66,7 +66,7 @@ Restore those separately if needed. Photos are stored by their original object n
 Keep a copy of this file somewhere safe, such as Google Drive.
 `;
 
-async function buildFullBackup({ supabase, bucket, loadState, pageSize = 1000 }) {
+async function buildFullBackup({ supabase, bucket, loadState, pageSize = 1000, stream = false }) {
   const createdAt = new Date().toISOString();
   const state = await loadState();
 
@@ -91,18 +91,24 @@ async function buildFullBackup({ supabase, bucket, loadState, pageSize = 1000 })
   zip.file("manifest.json", JSON.stringify(manifest, null, 2));
   zip.file("README.txt", README);
 
-  const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 6 } });
-  return {
-    buffer,
-    summary: {
-      createdAt,
-      rows,
-      photos: photos.length,
-      photoBytes,
-      photosFailed: failed.length,
-      photosMissingFromStorage,
-    },
+  const summary = {
+    createdAt,
+    rows,
+    photos: photos.length,
+    photoBytes,
+    photosFailed: failed.length,
+    photosMissingFromStorage,
   };
+
+  if (stream) {
+    return {
+      stream: zip.generateNodeStream({ type: "nodebuffer", streamFiles: true, compression: "DEFLATE", compressionOptions: { level: 6 } }),
+      summary,
+    };
+  }
+
+  const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 6 } });
+  return { buffer, summary };
 }
 
 module.exports = { buildFullBackup, TABLES };

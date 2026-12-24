@@ -20,7 +20,7 @@ export function isRealPcBuild(sale, builds = [], parts = []) {
   if (members.length > 0 && members.some((m) => m?.category)) {
     return members.some((m) => {
       const cat = norm(m?.category);
-      return cat === "cpu" || cat === "motherboard";
+      return cat === "cpu" || cat === "motherboard" || cat === "cpu+mb";
     });
   }
   const name = norm(sale.name);
@@ -57,7 +57,7 @@ export function summarizeProfitByLane(sales = [], builds = [], parts = [], custo
   );
 
   for (const s of sales) {
-    if (!s || s.deleted || s.returned) continue;
+    if (!s || s.deleted || s.returned || s.writeOff) continue;
     const lane = saleLaneOf(s, builds, parts, customCategories);
     const b = buckets[lane];
     b.count += 1;

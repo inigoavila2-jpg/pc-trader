@@ -18,7 +18,8 @@ export function detectSocket(part) {
     // Check explicit Intel generations first so i5 8500T / i7 8700 / i5 9600K never collide with Ryzen 7000/8000/9000.
     if (/\blga\s*1700\b|\bi[3579][-\s]?1[234]\d{3}|\b1[234][14679]00[kfst]?\b/.test(name)) return "LGA 1700";
     if (/\blga\s*1200\b|\bi[3579][-\s]?1[01]\d{3}|\b1[01][14679]00[kfst]?\b/.test(name)) return "LGA 1200";
-    if (/\blga\s*1151\b|\bi[3579][-\s]?[6789]\d{3}/.test(name)) return "LGA 1151";
+    if (/\blga\s*1151\s*v2\b|\bi[3579][-\s]?[89]\d{3}/.test(name)) return "LGA 1151 v2";
+    if (/\blga\s*1151\b|\bi[3579][-\s]?[67]\d{3}/.test(name)) return "LGA 1151 v1";
     if (/\blga\s*1150\b|\bi[3579][-\s]?[45]\d{3}/.test(name)) return "LGA 1150";
     if (/\blga\s*1155\b|\bi[3579][-\s]?[23]\d{3}/.test(name)) return "LGA 1155";
     if (/\bam5\b|\bryzen\s*[3579]?\s*[789]\d{3}|\b[789][56789]00(x3d|[gxf])\b/.test(name)) return "AM5";
@@ -30,7 +31,8 @@ export function detectSocket(part) {
     if (/\bam4\b|\b[abx](320|350|370|450|470|520|550|570)(?!\d)/.test(name)) return "AM4";
     if (/\blga\s*1700\b|\b[hbz](610|660|670|690|760|790)(?!\d)/.test(name)) return "LGA 1700";
     if (/\blga\s*1200\b|\b[hbz](410|460|470|490|510|560|570|590)(?!\d)/.test(name)) return "LGA 1200";
-    if (/\blga\s*1151\b|\b[hbz](110|150|170|250|270|310|360|365|370|390)(?!\d)/.test(name)) return "LGA 1151";
+    if (/\blga\s*1151\s*v2\b|\b[hbz](310|360|365|370|390)(?!\d)/.test(name)) return "LGA 1151 v2";
+    if (/\blga\s*1151\b|\b[hbz](110|150|170|250|270)(?!\d)/.test(name)) return "LGA 1151 v1";
     if (/\blga\s*1150\b|\b[hbz](81|85|87|97)(?!\d)/.test(name)) return "LGA 1150";
     if (/\blga\s*1155\b|\b[hbz](61|67|75|77)(?!\d)/.test(name)) return "LGA 1155";
   }
@@ -83,41 +85,68 @@ export function planBuilds(parts, record) {
       .filter((p) => norm(p.category) === norm(category))
       .sort((a, b) => b.marketValue - a.marketValue || String(a.name).localeCompare(String(b.name)));
 
+  const combos = pool("CPU+MB");
   const cpus = pool("CPU");
   const mobos = pool("Motherboard");
   const otherEssentials = ["RAM", "PSU", "Case"].map((category) => ({ category, parts: pool(category) }));
   const optional = OPTIONAL.map((category) => pool(category));
 
-  // Match CPU + Motherboard pairs with socket compatibility
+  // Pre-paired CPU+MB combos first, then match loose CPUs + Motherboards in two passes
+  // (exact socket matches first so unknown-socket CPUs never steal exact-socket motherboards).
   const usedMoboIds = new Set();
-  const cpuMoboPairs = [];
+  const matchedCpuIds = new Set();
+  const cpuMoboPairs = combos.map((combo) => ({
+    coreParts: [combo],
+    socket: null,
+    compatibilityVerified: true,
+    sortValue: Number(combo.marketValue) || 0,
+  }));
   const unmatchedCpus = [];
 
+  // Pass 1: exact socket matches
   for (const cpu of cpus) {
     const cpuSock = detectSocket(cpu);
-    let match = null;
-    if (cpuSock) {
-      match = mobos.find((m) => !usedMoboIds.has(m.id) && detectSocket(m) === cpuSock);
-      if (!match) {
-        match = mobos.find((m) => !usedMoboIds.has(m.id) && detectSocket(m) === null);
-      }
-    } else {
-      match = mobos.find((m) => !usedMoboIds.has(m.id));
-    }
-
+    if (!cpuSock) continue;
+    const match = mobos.find((m) => !usedMoboIds.has(m.id) && detectSocket(m) === cpuSock);
     if (match) {
       usedMoboIds.add(match.id);
-      const mbSock = detectSocket(match);
-      const socket = cpuSock && mbSock && cpuSock === mbSock ? cpuSock : null;
-      cpuMoboPairs.push({ cpu, mobo: match, socket, compatibilityVerified: Boolean(socket) });
-    } else if (cpuSock) {
-      unmatchedCpus.push({ part: cpu, socket: cpuSock });
+      matchedCpuIds.add(cpu.id);
+      cpuMoboPairs.push({
+        coreParts: [cpu, match],
+        socket: cpuSock,
+        compatibilityVerified: true,
+        sortValue: (Number(cpu.marketValue) || 0) + (Number(match.marketValue) || 0),
+      });
     }
   }
 
+  // Pass 2: fallback matches for remaining CPUs (only pairing with unknown-socket boards, or any board if CPU socket is unknown)
+  for (const cpu of cpus) {
+    if (matchedCpuIds.has(cpu.id)) continue;
+    const cpuSock = detectSocket(cpu);
+    const match = cpuSock
+      ? mobos.find((m) => !usedMoboIds.has(m.id) && detectSocket(m) === null)
+      : mobos.find((m) => !usedMoboIds.has(m.id));
+    if (match) {
+      usedMoboIds.add(match.id);
+      matchedCpuIds.add(cpu.id);
+      cpuMoboPairs.push({
+        coreParts: [cpu, match],
+        socket: null,
+        compatibilityVerified: false,
+        sortValue: (Number(cpu.marketValue) || 0) + (Number(match.marketValue) || 0),
+      });
+    } else {
+      unmatchedCpus.push({ part: cpu, socket: cpuSock || "Compatible" });
+    }
+  }
+
+  cpuMoboPairs.sort((a, b) => b.sortValue - a.sortValue);
+
+  const totalCpuUnits = combos.length + cpus.length;
   const counts = [
-    { category: "CPU", count: cpus.length },
-    { category: "Motherboard", count: Math.min(mobos.length, cpuMoboPairs.length) },
+    { category: "CPU", count: totalCpuUnits },
+    { category: "Motherboard", count: Math.min(combos.length + mobos.length, cpuMoboPairs.length) },
     ...otherEssentials.map((e) => ({ category: e.category, count: e.parts.length })),
   ];
   const fewest = counts.reduce((min, e) => (e.count < min.count ? e : min), counts[0]);
@@ -127,8 +156,7 @@ export function planBuilds(parts, record) {
   for (let i = 0; i < maxSets; i++) {
     const pair = cpuMoboPairs[i];
     const members = [
-      pair.cpu,
-      pair.mobo,
+      ...pair.coreParts,
       ...otherEssentials.map((e) => e.parts[i]),
       ...optional.map((list) => list[i]).filter(Boolean),
     ];
@@ -140,13 +168,13 @@ export function planBuilds(parts, record) {
     });
   }
 
-  // Restock / bottleneck suggestions to unlock builds for all available CPUs
+  // Restock / bottleneck suggestions to unlock builds for all available CPUs & CPU+MB combos
   const avgCostOf = (category) => {
     const all = parts.filter((p) => norm(p.category) === norm(category) && Number(p.allocatedCost) > 0);
     return all.length ? Math.round(sum(all, "allocatedCost") / all.length) : 0;
   };
   const restockNeeds = [];
-  const targetBuilds = cpus.length;
+  const targetBuilds = totalCpuUnits;
   if (targetBuilds > 0) {
     // Missing compatible motherboards by socket
     const missingBySocket = new Map();

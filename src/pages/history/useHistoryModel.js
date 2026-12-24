@@ -174,7 +174,13 @@ export function useHistoryModel(props) {
   const exportCSV=()=>{
     const rows=[["Name","Category","Source","Cost","Market Value","Status","Sale Price","Profit","Buyer","Date"]];
     state.parts.forEach(p=>{
-      const sale=state.sales.find(s=>s.partId===p.id&&!s.deleted&&!s.returned)||state.sales.find(s=>s.name===p.name&&!s.deleted&&!s.returned);
+      const sale=p.status==="sold"
+        ? (state.sales.find(s=>s.partId===p.id&&!s.deleted&&!s.returned&&!s.writeOff)
+          || state.sales.find(s=>s.buildId&&!s.deleted&&!s.returned&&!s.writeOff&&(
+            s.buildPartsSnapshot?.some(bp=>bp.id===p.id)
+            || (state.builds||[]).find(b=>b.id===s.buildId)?.partIds?.includes(p.id)
+          )))
+        : null;
       rows.push([p.name,p.category,p.source,p.allocatedCost,p.marketValue,p.status,sale?sale.salePrice:"",sale?sale.profit:"",sale?sale.buyerName||"":"",sale?.date||""]);
     });
     const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");

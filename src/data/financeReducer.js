@@ -87,7 +87,8 @@ export function financeReducer(state, action) {
     
         // New business-funds model. Old personal history is retained; new actions use bank/cash.
     case "ADD_EXPENSE": {
-          const amount=Number(action.amount||0);
+          const amount=Number(action.amount);
+          if(!Number.isFinite(amount)||amount<=0)return state;
           const account=normalizeAccount(action.account||action.wallet);
           const id=uid(), category=action.category||"", description=String(action.description||"").trim(), date=actionDate(action.date);
           const txn={id,type:"EXPENSE",amount,description:description||category||"Expense",wallet:"business",account,date};
@@ -98,15 +99,17 @@ export function financeReducer(state, action) {
     case "EDIT_EXPENSE": {
           const old=(state.expenses||[]).find(e=>e.id===action.id);
           if(!old)return state;
-          const amount=Number(action.amount||0);
+          const amount=Number(action.amount);
+          if(!Number.isFinite(amount)||amount<=0)return state;
           const account=normalizeAccount(action.account||old.account);
-          const category=action.category||"", description=String(action.description||"").trim(), date=actionDate(action.date);
+          const category=action.category||"", description=String(action.description||"").trim(), date=action.date?actionDate(action.date):(old.date||today());
           const txns=state.transactions||[];
           const i=findExpenseTxn(txns,old);
           const next={...state,
             expenses:state.expenses.map(e=>e.id===old.id?{...e,amount,account,category,description,date}:e),
             transactions:txns.map((t,k)=>k===i?{...t,amount,account,date,description:description||category||"Expense"}:t)};
-          return withAccountDelta(withAccountDelta(next,old.account,old.amount),account,-amount);
+          const refunded=old.wallet==="personal"&&!old.account?next:withAccountDelta(next,old.account,Number(old.amount||0));
+          return withAccountDelta(refunded,account,-amount);
         }
     case "DELETE_EXPENSE": {
           const old=(state.expenses||[]).find(e=>e.id===action.id);
@@ -114,26 +117,30 @@ export function financeReducer(state, action) {
           const txns=state.transactions||[];
           const i=findExpenseTxn(txns,old);
           const next={...state,expenses:state.expenses.filter(e=>e.id!==old.id),transactions:txns.filter((_,k)=>k!==i)};
-          return withAccountDelta(next,old.account,old.amount);
+          return old.wallet==="personal"&&!old.account?next:withAccountDelta(next,old.account,Number(old.amount||0));
         }
     case "ADD_INCOME": {
-          const amount=Number(action.amount||0);
+          const amount=Number(action.amount);
+          if(!Number.isFinite(amount)||amount<=0)return state;
           const account=normalizeAccount(action.account||action.wallet);
           const txn={id:uid(),type:"INCOME",amount,description:action.description,wallet:"business",account,date:today()};
           return withAccountDelta({...state,transactions:[txn,...(state.transactions||[])]},account,amount);
         }
     case "TRANSFER_FUNDS": {
-          const amount=Number(action.amount||0);
+          const amount=Number(action.amount);
           const direction=action.direction==="to_personal"?"bank_to_cash":action.direction==="to_business"?"cash_to_bank":action.direction;
-          if(amount<=0||!["bank_to_cash","cash_to_bank"].includes(direction))return state;
+          if(!Number.isFinite(amount)||amount<=0||!["bank_to_cash","cash_to_bank"].includes(direction))return state;
           const from=direction==="bank_to_cash"?"bank":"cash";
           const to=direction==="bank_to_cash"?"cash":"bank";
           const txn={id:uid(),type:"TRANSFER",amount,description:direction==="bank_to_cash"?"Transfer: Business Bank → Cash":"Transfer: Cash → Business Bank",from,to,account:from,date:today()};
           const afterFrom=withAccountDelta({...state,transactions:[txn,...(state.transactions||[])]},from,-amount);
           return withAccountDelta(afterFrom,to,amount);
         }
-    case "UPDATE_LIQUID_CASH":
-          return withAccountDelta(state,action.account||"bank",Number(action.amount||0));
+    case "UPDATE_LIQUID_CASH": {
+          const delta=Number(action.amount);
+          if(!Number.isFinite(delta))return state;
+          return withAccountDelta(state,action.account||"bank",delta);
+        }
     
         // Reverses a completed sale: removes it from active totals (soft-deleted, not erased — kept
         // for the "Returned sales" filter), and returns the part(s)/build back to available inventory.

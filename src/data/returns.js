@@ -21,7 +21,7 @@ const tally = (map, name, cost) => { const row = map.get(name) || { name, count:
 const ranked = (map) => [...map.values()].sort((a, b) => b.count - a.count || b.cost - a.cost || a.name.localeCompare(b.name));
 
 export function summarizeReturns(sales, parts) {
-  const live = sales.filter((s) => !s.deleted);
+  const live = sales.filter((s) => !s.deleted && !s.writeOff);
   const completed = live.filter((s) => !s.returned).length;
   const returned = live.filter((s) => s.returned);
   const customer = returned.filter((s) => returnKindOf(s) === "customer");

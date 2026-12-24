@@ -24,9 +24,20 @@ const FRONTEND_URL =
 
 const STORAGE_BUCKET = process.env.SUPABASE_BUCKET || "photos";
 
+const ALLOWED_IMAGE_MIME = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+};
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 6 * 1024 * 1024 },
+  fileFilter(_req, file, cb) {
+    if (ALLOWED_IMAGE_MIME[file.mimetype]) return cb(null, true);
+    cb(new Error("Only JPEG, PNG, WebP, and GIF images are allowed."));
+  },
 });
 
 const supabase =

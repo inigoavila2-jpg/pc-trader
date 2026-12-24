@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fmt, pct, localISODate } from "../../data/model.js";
+import { fmt, pct, localISODate, parseAppDate } from "../../data/model.js";
 import { summarizeProfitByLane } from "../../data/saleLanes.js";
 import { useTheme } from "../../components/index.js";
 
@@ -18,7 +18,7 @@ export function useDashboardModel(props) {
   // toward live figures. Returned sales are excluded too — the money didn't stay made.
   const allSales=state.sales.filter(s=>!s.deleted&&!s.returned);
 
-  const parseDate=(str)=>{ if(!str)return null; const d=new Date(str); return isNaN(d.getTime())?null:d; };
+  const parseDate=(str)=>parseAppDate(str);
   const now=new Date();
   const inPeriod=(dateStr)=>{
     if(period==="all")return true;
@@ -88,14 +88,19 @@ export function useDashboardModel(props) {
   const totalProfit=recovered-periodCOGS;
   const roi=periodCOGS>0?totalProfit/periodCOGS:0;
   const inventoryTurnoverRate=inventoryCost>0?periodCOGS/inventoryCost:0;
-  const avgProfitPerSale=sales.length?totalProfit/sales.length:0;
-  const laneSummary=summarizeProfitByLane(sales,builds,parts,state.customCategories||[]);
-  const highestProfitSale=sales.length?[...sales].sort((a,b)=>b.profit-a.profit)[0]:null;
+  const completedSales=sales.filter(s=>!s.writeOff);
+  const avgProfitPerSale=completedSales.length?completedSales.reduce((s,x)=>s+x.profit,0)/completedSales.length:0;
+  const laneSummary=summarizeProfitByLane(completedSales,builds,parts,state.customCategories||[]);
+  const highestProfitSale=completedSales.length?[...completedSales].sort((a,b)=>b.profit-a.profit)[0]:null;
 
   // ── OPERATIONAL: avg days to sell (all-time — needs the full sample to be stable) ──
   const holdDurations=[];
   parts.filter(p=>p.status==="sold").forEach(p=>{
-    const sale=allSales.find(s=>s.partId===p.id)||allSales.find(s=>s.name===p.name);
+    const sale=allSales.find(s=>!s.writeOff&&s.partId===p.id)
+      || allSales.find(s=>!s.writeOff&&s.buildId&&(
+        s.buildPartsSnapshot?.some(bp=>bp.id===p.id)
+        || builds.find(b=>b.id===s.buildId)?.partIds?.includes(p.id)
+      ));
     const bought=p.history?.[0]?.date;
     if(sale&&bought){
       const d1=parseDate(bought),d2=parseDate(sale.date);
@@ -121,15 +126,16 @@ export function useDashboardModel(props) {
   const momGrowthPct=lastMonthProfit!==0?(thisMonthProfit-lastMonthProfit)/Math.abs(lastMonthProfit):(thisMonthProfit>0?1:0);
   const bestMonth=monthRows.length?monthRows.reduce((a,b)=>b.profit>a.profit?b:a):null;
 
-  // ── Profit trend chart data (period-scoped, running cumulative across the period's sales) ──
+  // ── Profit trend chart data (period-scoped, chronological cumulative across the period's sales) ──
   let running=0;
-  const cumPoints=sales.map(s=>{running+=s.profit;return running;});
+  const chronologicalSales=[...sales].sort((a,b)=>(parseDate(a.date)?.getTime()||0)-(parseDate(b.date)?.getTime()||0));
+  const cumPoints=chronologicalSales.map(s=>{running+=s.profit;return running;});
 
   // ── Profit by category (period-scoped) ──
   const categoryProfit={};
-  sales.forEach(s=>{
-    const part=parts.find(p=>p.name===s.name);
-    const cat=part?.category||"Other";
+  completedSales.forEach(s=>{
+    const part=s.partId?parts.find(p=>p.id===s.partId):null;
+    const cat=part?.category||(s.buildId?"Build":"Other");
     if(!categoryProfit[cat])categoryProfit[cat]={profit:0,count:0};
     categoryProfit[cat].profit+=s.profit;
     categoryProfit[cat].count+=1;

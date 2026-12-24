@@ -64,10 +64,12 @@ test("socket matching pairs compatible CPU + motherboard and flags incompatible 
   assert.equal(detectSocket({ category: "CPU", name: "Ryzen 5 5600g" }), "AM4");
   assert.equal(detectSocket({ category: "CPU", name: "Ryzen 5 8500G" }), "AM5");
   assert.equal(detectSocket({ category: "CPU", name: "i7 12700" }), "LGA 1700");
-  assert.equal(detectSocket({ category: "CPU", name: "i5 8400" }), "LGA 1151");
-  assert.equal(detectSocket({ category: "CPU", name: "i5 8500T" }), "LGA 1151");
-  assert.equal(detectSocket({ category: "CPU", name: "i7 8700" }), "LGA 1151");
-  assert.equal(detectSocket({ category: "Motherboard", name: "Asus Prime H310m-e" }), "LGA 1151");
+  assert.equal(detectSocket({ category: "CPU", name: "i5 8400" }), "LGA 1151 v2");
+  assert.equal(detectSocket({ category: "CPU", name: "i5 8500T" }), "LGA 1151 v2");
+  assert.equal(detectSocket({ category: "CPU", name: "i7 8700" }), "LGA 1151 v2");
+  assert.equal(detectSocket({ category: "CPU", name: "i5 6500" }), "LGA 1151 v1");
+  assert.equal(detectSocket({ category: "Motherboard", name: "Asus Prime H310m-e" }), "LGA 1151 v2");
+  assert.equal(detectSocket({ category: "Motherboard", name: "ASUS H110M-K" }), "LGA 1151 v1");
   assert.equal(detectSocket({ category: "Motherboard", name: "h610 msi" }), "LGA 1700");
 
   const realLike = [
@@ -87,7 +89,7 @@ test("socket matching pairs compatible CPU + motherboard and flags incompatible 
   // Must make 2 compatible sets (i7-12700+H610 and i5-8400+H310) and NEVER pair 5600g with H310!
   assert.equal(plan.sets.length, 2);
   assert.equal(plan.sets[0].socket, "LGA 1700");
-  assert.equal(plan.sets[1].socket, "LGA 1151");
+  assert.equal(plan.sets[1].socket, "LGA 1151 v2");
   assert.equal(plan.unmatchedCpus.length, 1);
   assert.equal(plan.unmatchedCpus[0].socket, "AM4");
   assert.equal(plan.restockNeeds.some((n) => n.label === "AM4 Motherboard" && n.qty === 1), true);

@@ -24,7 +24,15 @@ export function isValidBackup(backup) {
 export function saveBackup(state) {
   const backup = { version: 1, createdAt: new Date().toISOString(), state };
   const backups = [backup, ...readBackups()].slice(0, MAX_BACKUPS);
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(backups));
+  while (backups.length > 0) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(backups));
+      return backup;
+    } catch (err) {
+      if (backups.length <= 1) throw err;
+      backups.pop(); // evict oldest local backup when localStorage quota is full
+    }
+  }
   return backup;
 }
 

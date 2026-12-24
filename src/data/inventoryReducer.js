@@ -10,7 +10,7 @@ export function inventoryReducer(state, action) {
           return withAccountDelta(base,account,-amount);
         }
     case "ADD_PARTS": {
-          const totalCost=action.parts.reduce((sum,p)=>sum+(p.allocatedCost||0),0);
+          const totalCost=action.parts.reduce((sum,p)=>sum+(Number(p.allocatedCost)||0),0);
           const allSameName=action.parts.length>1&&action.parts.every(p=>p.name===action.parts[0].name);
           const description=action.parts.length===1?`Bought ${action.parts[0].name}`:allSameName?`Bought ${action.parts.length}× ${action.parts[0].name}`:`Bought ${action.parts.length} items`;
           const account=normalizeAccount(action.paymentAccount||action.account);
@@ -60,19 +60,20 @@ export function inventoryReducer(state, action) {
           // part that was already sold out from under this build some other way.
           const {buildId, addPartIds=[], removePartIds=[]} = action;
           const build = state.builds.find(b=>b.id===buildId);
-          if(!build) return state;
+          if(!build || build.sold || build.dissolved) return state;
     
-          const validAdds = addPartIds.filter(id=>{
+          const validAdds = [...new Set(addPartIds)].filter(id=>{
             const p = state.parts.find(pp=>pp.id===id);
-            return p && p.status==="available";
+            return p && p.status==="available" && !build.partIds.includes(id);
           });
-          const validRemoves = removePartIds.filter(id=>{
+          const validRemoves = [...new Set(removePartIds)].filter(id=>{
             const p = state.parts.find(pp=>pp.id===id);
             return p && p.status==="in_build" && build.partIds.includes(id);
           });
           if(validAdds.length===0 && validRemoves.length===0) return state; // nothing valid to change
     
           const newPartIds = [...build.partIds.filter(id=>!validRemoves.includes(id)), ...validAdds];
+          if(newPartIds.length===0) return state; // active build cannot be empty
     
           return {...state,
             builds: state.builds.map(b=>b.id===buildId?{...b,partIds:newPartIds}:b),
@@ -142,8 +143,9 @@ export function inventoryReducer(state, action) {
     case "MARK_DEFECTIVE": {
           const {id,reason}=action;
           const part=state.parts.find(p=>p.id===id);
-          if(!part)return state;
-          const loss={id:uid(),partId:part.id,name:part.name,cost:part.allocatedCost,salePrice:0,profit:-part.allocatedCost,
+          if(!part || part.status!=="available")return state;
+          const cost=Number(part.allocatedCost||0);
+          const loss={id:uid(),partId:part.id,name:part.name,cost,salePrice:0,profit:-cost,
             buyerName:"",date:today(),writeOff:true,reason:reason||""};
           return {...state,
             sales:[...state.sales,loss],

@@ -34,9 +34,10 @@ export function Sell({state,dispatch,toast,openLightbox}) {
 
   const submit=()=>{
     setAttempted(true);
-    if(!selId||!(sp>0)){toast("Select an item and enter a sale price above zero","error");return;}
+    const selectedItem=mode==="part"?tp:tb;
+    if(!selectedItem||!(sp>0)){toast("Select an available item and enter a sale price above zero","error");return;}
     setLoading(true);
-    const name=mode==="part"?tp?.name:tb?.name;
+    const name=selectedItem.name;
     const buildPartsSnapshot=mode==="build"&&tb
       ?state.parts.filter(p=>tb.partIds.includes(p.id)).map(p=>({id:p.id,name:p.name,category:p.category,allocatedCost:p.allocatedCost,marketValue:p.marketValue,photoUrl:p.photoUrl}))
       :undefined;

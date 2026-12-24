@@ -51,13 +51,10 @@ export function useAppData() {
         if(cancelled||json===null)return;
         if(json?.stateVersion!=null)stateVersionRef.current=Number(json.stateVersion);
         let loadedState = json&&Object.keys(json).length?{...initialState,...json}:initialState;
-        if(loadedState.businessCash===undefined && loadedState.liquidCash!==undefined) {
-          loadedState.businessCash = loadedState.liquidCash;
-        }
-        // Existing Business wallet is now Business Bank; new physical cash starts at zero.
+        // Existing Business wallet is now Business Bank; preserve genuine ₱0 balances via ?? instead of ||.
         // Old personal balances and transaction history remain stored but are hidden from the UI.
-        loadedState.businessCash=Number(loadedState.businessCash||loadedState.businessBank||0);
-        loadedState.cashOnHand=Number(loadedState.cashOnHand||loadedState.cash||0);
+        loadedState.businessCash=Number(json?.businessCash ?? json?.liquidCash ?? json?.businessBank ?? initialState.businessCash);
+        loadedState.cashOnHand=Number(json?.cashOnHand ?? json?.cash ?? initialState.cashOnHand);
         loadedState=normalizeCategoryRegistry(loadedState);
         // Initialize shared theme slots. If no server-saved custom slot exists yet, allow
         // whichever device has the legacy browser-only palette to migrate it into shared Slot 2.

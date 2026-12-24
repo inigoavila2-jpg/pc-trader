@@ -1,7 +1,21 @@
+const crypto = require("crypto");
 const { upload, supabase, STORAGE_BUCKET, ensureStorageBucketExists } = require("../config");
 
+const ALLOWED_EXT_BY_MIME = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+};
+const VALID_RECORD_ID_RE = /^[a-zA-Z0-9._-]+$/;
+
 function registerPhotoRoutes(app) {
-  app.post("/photo", upload.single("photo"), async (req, res) => {
+  app.post("/photo", (req, res, next) => {
+    upload.single("photo")(req, res, (err) => {
+      if (err) return res.status(400).json({ error: err.message });
+      return next();
+    });
+  }, async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: "No file uploaded" });
@@ -10,18 +24,26 @@ function registerPhotoRoutes(app) {
         return res.status(500).json({ error: "Supabase is not configured" });
       }
 
+      const ext = ALLOWED_EXT_BY_MIME[req.file.mimetype];
+      if (!ext) {
+        return res.status(400).json({ error: "Only JPEG, PNG, WebP, and GIF images are allowed." });
+      }
+
       await ensureStorageBucketExists();
 
-      const safeName = (req.file.originalname || "photo.jpg")
-        .replace(/[^a-zA-Z0-9._-]/g, "-");
+      const base = (req.file.originalname || "photo")
+        .replace(/\.[^.]+$/, "")
+        .replace(/[^a-zA-Z0-9._-]/g, "-")
+        .slice(0, 60) || "photo";
 
-      const fileName = `${Date.now()}-${safeName}`;
+      const rand = crypto.randomBytes(6).toString("hex");
+      const fileName = `${Date.now()}-${rand}-${base}${ext}`;
 
       const { error } = await supabase.storage
         .from(STORAGE_BUCKET)
         .upload(fileName, req.file.buffer, {
-          contentType: req.file.mimetype || "application/octet-stream",
-          upsert: true,
+          contentType: req.file.mimetype,
+          upsert: false,
         });
 
       if (error) {
@@ -48,9 +70,14 @@ function registerPhotoRoutes(app) {
         return res.status(500).json({ error: "Supabase is not configured" });
       }
 
+      const recordId = String(req.params.recordId || "");
+      if (!VALID_RECORD_ID_RE.test(recordId) || recordId.includes("..")) {
+        return res.status(400).json({ ok: false, error: "Invalid photo record ID" });
+      }
+
       const { error } = await supabase.storage
         .from(STORAGE_BUCKET)
-        .remove([req.params.recordId]);
+        .remove([recordId]);
 
       if (error) {
         throw new Error(error.message);

@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { reducer } from "./reducer.js";
 import { initialState } from "./model.js";
 import { handleNetWorthTool } from "../components/chat/tools/netWorth.js";
+import { planBuilds } from "./buildPlanner.js";
+import { summarizeProfitByLane, isRealPcBuild } from "./saleLanes.js";
+import { summarizeReturns } from "./returns.js";
 
 test("DELETE_BUILD on dissolved/sold build and DELETE_BUNDLE parts-too preserve sold and in_build parts", () => {
   const start = {
@@ -113,4 +116,48 @@ test("handleNetWorthTool includes cashOnHand so saved vs live net worth never sh
   assert.equal(res.endSnapshot.netWorth, 15000);
   assert.equal(res.delta.netWorth, 0);
   assert.equal(res.delta.cashOnHand, 0);
+});
+
+test("CPU+MB combos, LGA 1151 v1/v2 separation, write-off exclusion, and reducer input guards", () => {
+  // CPU+MB combo counts as a real PC build and is planned by planBuilds
+  const comboSale = {
+    id: "s_combo", buildId: "b_combo", name: "Combo Rig", salePrice: 20000, cost: 14000, profit: 6000,
+    buildPartsSnapshot: [{ id: "c1", category: "CPU+MB", marketValue: 8000, allocatedCost: 5000 }],
+  };
+  assert.equal(isRealPcBuild(comboSale, [], []), true);
+
+  const stock = [
+    { id: "cm1", name: "Ryzen 5 5600 + B550M", category: "CPU+MB", marketValue: 10000, allocatedCost: 7000, status: "available" },
+    { id: "r1", name: "16GB DDR4", category: "RAM", marketValue: 2000, allocatedCost: 1200, status: "available" },
+    { id: "p1", name: "550W PSU", category: "PSU", marketValue: 1500, allocatedCost: 1000, status: "available" },
+    { id: "k1", name: "ATX Case", category: "Case", marketValue: 1500, allocatedCost: 900, status: "available" },
+    // Incompatible LGA 1151 v2 CPU + LGA 1151 v1 Mobo must NOT pair
+    { id: "c_v2", name: "i5 9400F", category: "CPU", marketValue: 3500, allocatedCost: 2500, status: "available" },
+    { id: "m_v1", name: "ASUS H110M-K", category: "Motherboard", marketValue: 1500, allocatedCost: 900, status: "available" },
+  ];
+  const plan = planBuilds(stock, { n: 5, ratio: 1.15 });
+  assert.equal(plan.sets.length, 1);
+  assert.equal(plan.sets[0].parts[0].id, "cm1");
+  assert.equal(plan.unmatchedCpus.some((u) => u.part.id === "c_v2" && u.socket === "LGA 1151 v2"), true);
+
+  // Write-offs are excluded from lane averages and return rate denominator
+  const writeOff = { id: "w1", partId: "x1", name: "Dead SSD", cost: 1000, salePrice: 0, profit: -1000, writeOff: true };
+  assert.equal(summarizeProfitByLane([comboSale, writeOff], [], [], []).rows[0].count, 1);
+  assert.equal(summarizeReturns([comboSale, writeOff], []).completed, 1);
+
+  // ADD_PARTS string allocatedCost coerces numerically; TRANSFER_FUNDS rejects NaN; MARK_DEFECTIVE rejects double call
+  const s0 = { ...initialState, businessCash: 10000, parts: [], sales: [], transactions: [] };
+  const s1 = reducer(s0, {
+    type: "ADD_PARTS",
+    parts: [
+      { id: "pa", name: "RAM", category: "RAM", allocatedCost: "1500", marketValue: 2000, status: "available", history: [] },
+      { id: "pb", name: "PSU", category: "PSU", allocatedCost: "2000", marketValue: 2500, status: "available", history: [] },
+    ],
+  });
+  assert.equal(s1.businessCash, 6500);
+  const s2 = reducer(s1, { type: "TRANSFER_FUNDS", amount: "abc", direction: "bank_to_cash" });
+  assert.equal(s2.businessCash, 6500);
+  const s3 = reducer(s2, { type: "MARK_DEFECTIVE", id: "pa", reason: "dead" });
+  const s4 = reducer(s3, { type: "MARK_DEFECTIVE", id: "pa", reason: "dead again" });
+  assert.equal(s4.sales.length, 1);
 });
