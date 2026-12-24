@@ -8,9 +8,28 @@ function registerDataRoutes(app, deps = {}) {
   const saveState = deps.saveState || saveStateToSupabase;
   const hasDb = deps.hasDb || (() => Boolean(supabase));
 
-  // Monotonic optimistic-concurrency version prevents an older open tab on another device
-  // from silently overwriting newer edits.
-  let stateVersion = 1;
+  // Monotonic optimistic-concurrency version persisted in app_settings.state_version
+  // so server restarts never reset it, plus an in-process write queue so concurrent saves
+  // never interleave.
+  let stateVersion = null;
+  let writeQueue = Promise.resolve();
+
+  const ensureVersion = async () => {
+    if (stateVersion != null) return stateVersion;
+    try {
+      const loaded = await loadState();
+      stateVersion = Math.max(1, Math.floor(Number(loaded?.stateVersion) || 1));
+    } catch {
+      stateVersion = 1;
+    }
+    return stateVersion;
+  };
+
+  const runSerializedWrite = (fn) => {
+    const next = writeQueue.then(fn, fn);
+    writeQueue = next.then(() => {}, () => {});
+    return next;
+  };
 
   app.get("/data/theme", async (req, res) => {
     try {
@@ -25,6 +44,12 @@ function registerDataRoutes(app, deps = {}) {
   app.get("/data", async (req, res) => {
     try {
       const state = await loadState();
+      const loadedVersion = Number(state?.stateVersion);
+      if (Number.isFinite(loadedVersion) && loadedVersion >= 1) {
+        stateVersion = stateVersion == null ? loadedVersion : Math.max(stateVersion, loadedVersion);
+      } else if (stateVersion == null) {
+        stateVersion = 1;
+      }
       res.set("Cache-Control", "no-store");
       res.json({ ...state, stateVersion });
     } catch (err) {
@@ -40,24 +65,40 @@ function registerDataRoutes(app, deps = {}) {
       }
 
       const clientVersionRaw = req.get("x-pc-trader-version");
+      let clientVersion = null;
       if (clientVersionRaw !== undefined && clientVersionRaw !== "") {
-        const clientVersion = Number(clientVersionRaw);
-        if (Number.isFinite(clientVersion) && clientVersion < stateVersion) {
-          return res.status(409).json({
-            error: "Another device saved newer changes. Refresh to avoid overwriting them.",
-            code: "STALE_STATE",
-            stateVersion,
-          });
+        clientVersion = Number(clientVersionRaw);
+        if (!Number.isInteger(clientVersion) || clientVersion < 1) {
+          return res.status(400).json({ error: "Invalid x-pc-trader-version header." });
         }
       }
 
-      await saveState(req.body, {
-        intent: req.get("x-pc-trader-intent"),
+      const result = await runSerializedWrite(async () => {
+        const currentVersion = await ensureVersion();
+        if (clientVersion != null && clientVersion < currentVersion) {
+          return {
+            status: 409,
+            body: {
+              error: "Another device saved newer changes. Refresh to avoid overwriting them.",
+              code: "STALE_STATE",
+              stateVersion: currentVersion,
+            },
+          };
+        }
+
+        const saved = await saveState(req.body, {
+          intent: req.get("x-pc-trader-intent"),
+        });
+
+        const returnedVersion = Number(saved?.stateVersion);
+        stateVersion = Number.isFinite(returnedVersion) && returnedVersion > currentVersion
+          ? returnedVersion
+          : currentVersion + 1;
+        console.log("POST /data saved successfully");
+        return { status: 200, body: { ok: true, stateVersion } };
       });
 
-      stateVersion += 1;
-      console.log("POST /data saved successfully");
-      res.json({ ok: true, stateVersion });
+      return res.status(result.status).json(result.body);
     } catch (err) {
       console.error("POST /data failed:", err.message);
       res.status(500).json({ error: err.message });

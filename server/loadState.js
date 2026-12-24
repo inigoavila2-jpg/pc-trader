@@ -101,8 +101,24 @@ function restoreLegacyTransactions(transactions, sales, expenses, bundles, parts
   return restored;
 }
 
-async function loadStateFromSupabase() {
-  if (!supabase) {
+async function fetchAllRows(table, orderColumns = [], client = supabase) {
+  const pageSize = 1000;
+  const rows = [];
+  for (let from = 0; ; from += pageSize) {
+    let query = client.from(table).select("*");
+    for (const col of orderColumns) {
+      query = query.order(col, { ascending: true });
+    }
+    const { data, error } = await query.range(from, from + pageSize - 1);
+    if (error) return { data: null, error };
+    const page = data || [];
+    rows.push(...page);
+    if (page.length < pageSize) return { data: rows, error: null };
+  }
+}
+
+async function loadStateFromSupabase(client = supabase) {
+  if (!client) {
     throw new Error("Supabase is not configured.");
   }
 
@@ -119,17 +135,17 @@ async function loadStateFromSupabase() {
     transactionsRes,
     historyRes,
   ] = await Promise.all([
-    supabase.from("app_settings").select("*").eq("id", 1).maybeSingle(),
-    supabase.from("custom_categories").select("*").order("created_at"),
-    supabase.from("quick_notes").select("*").order("created_at"),
-    supabase.from("bundles").select("*").order("created_at"),
-    supabase.from("builds").select("*").order("created_at"),
-    supabase.from("parts").select("*").order("created_at"),
-    supabase.from("build_parts").select("*"),
-    supabase.from("sales").select("*").order("sale_date"),
-    supabase.from("expenses").select("*").order("expense_date"),
-    supabase.from("transactions").select("*").order("transaction_date"),
-    supabase.from("part_history").select("*").order("event_date"),
+    client.from("app_settings").select("*").eq("id", 1).maybeSingle(),
+    fetchAllRows("custom_categories", ["created_at", "id"], client),
+    fetchAllRows("quick_notes", ["created_at", "id"], client),
+    fetchAllRows("bundles", ["created_at", "id"], client),
+    fetchAllRows("builds", ["created_at", "id"], client),
+    fetchAllRows("parts", ["created_at", "id"], client),
+    fetchAllRows("build_parts", ["build_id", "part_id"], client),
+    fetchAllRows("sales", ["sale_date", "id"], client),
+    fetchAllRows("expenses", ["expense_date", "id"], client),
+    fetchAllRows("transactions", ["transaction_date", "id"], client),
+    fetchAllRows("part_history", ["event_date", "id"], client),
   ]);
 
   const requiredResults = [
@@ -220,6 +236,8 @@ async function loadStateFromSupabase() {
 
     hiddenCategories:
       settings.hidden_categories || [],
+
+    stateVersion: Math.max(1, Math.floor(Number(settings.state_version) || 1)),
   };
 
   const historyByPart = {};
@@ -282,4 +300,4 @@ async function loadThemeFromSupabase() {
 
 // ---------------- SAVE APPLICATION DATA ----------------
 
-module.exports = { loadStateFromSupabase, loadThemeFromSupabase, restoreLegacyTransactions };
+module.exports = { loadStateFromSupabase, loadThemeFromSupabase, restoreLegacyTransactions, fetchAllRows };

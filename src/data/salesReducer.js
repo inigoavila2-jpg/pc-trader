@@ -87,9 +87,30 @@ export function salesReducer(state, action) {
         }
     case "EDIT_SALE": {
           const {saleId,changes}=action;
-          return {...state, sales: state.sales.map(s=>s.id===saleId
-            ? {...s,...changes,profit:(changes.salePrice??s.salePrice)-s.cost,edited:true,editedAt:today()}
-            : s)};
+          const old=state.sales.find(s=>s.id===saleId);
+          if(!old||!changes)return state;
+          const nextPrice=changes.salePrice!==undefined?Number(changes.salePrice):Number(old.salePrice||0);
+          const nextCost=changes.cost!==undefined?Number(changes.cost):Number(old.cost||0);
+          if(!Number.isFinite(nextPrice)||nextPrice<0||!Number.isFinite(nextCost))return state;
+          const delta=(!old.returned&&!old.deleted&&!old.writeOff)?(nextPrice-Number(old.salePrice||0)):0;
+          const account=normalizeAccount(old.paymentAccount||old.account);
+          const adjTxn=delta!==0?[{
+            id:uid(),
+            type:delta>0?"INCOME":"REVERSAL",
+            amount:Math.abs(delta),
+            description:`Sale price adjusted: ${changes.name??old.name}`,
+            wallet:"business",
+            account,
+            date:today(),
+          }]:[];
+          const nextState={
+            ...state,
+            transactions:[...adjTxn,...(state.transactions||[])],
+            sales:state.sales.map(s=>s.id===saleId
+              ? {...s,...changes,salePrice:nextPrice,cost:nextCost,profit:nextPrice-nextCost,edited:true,editedAt:today()}
+              : s),
+          };
+          return delta!==0?withAccountDelta(nextState,account,delta):nextState;
         }
     
         // Soft-deletes a sale record. mode "record-only" just hides it from active lists (kept for

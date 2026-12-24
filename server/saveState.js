@@ -16,10 +16,13 @@ async function saveStateToSupabase(state, { intent } = {}) {
     let ids = [];
     let expectedCount;
     do {
-      const { count, data, error } = await supabase
+      let idQuery = supabase
         .from(table)
-        .select("id", { count: "exact" })
-        .range(ids.length, ids.length + 999);
+        .select("id", { count: "exact" });
+      if (typeof idQuery.order === "function") {
+        idQuery = idQuery.order("id", { ascending: true });
+      }
+      const { count, data, error } = await idQuery.range(ids.length, ids.length + 999);
       if (error) {
         throw new Error(`Could not verify existing ${table} before save: ${error.message}`);
       }
@@ -92,45 +95,8 @@ async function saveStateToSupabase(state, { intent } = {}) {
     hidden_categories: rows.hiddenCategories || [],
   };
 
-  // Save account balances and theme configuration first.
-  const { error: settingsError } = await supabase
-    .from("app_settings")
-    .upsert(settingsRows, { onConflict: "id" });
-
-  if (settingsError) {
-    throw new Error(
-      `Failed to save app settings, balances, or theme: ${settingsError.message}`
-    );
-  }
-
-  const check = async (query, label) => {
-    const { error } = await query;
-
-    if (error) {
-      throw new Error(`${label}: ${error.message}`);
-    }
-  };
-
-  // If a newer column has not been added to the database yet (see the add_*.sql files), save the rows without
-  // it rather than failing after the delete above, which would lose them.
-  const insertWithOptionalColumns = async (table, tableRows, optionalColumns) => {
-    const result = await supabase.from(table).insert(tableRows);
-    if (result.error && optionalColumns.some((column) => (result.error.message || "").includes(column))) {
-      return supabase.from(table).insert(tableRows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => !optionalColumns.includes(key)))));
-    }
-    return result;
-  };
-  const insertExpenses = (expenseRows) => insertWithOptionalColumns("expenses", expenseRows, ["category"]);
-  const insertSales = (saleRows) => insertWithOptionalColumns("sales", saleRows, ["return_kind", "return_cost", "returned_at"]);
-
-  const checkBatch = async (operations) => {
-    const results = await Promise.allSettled(
-      operations.map(([query, label]) => check(query, label))
-    );
-    const failed = results.find((result) => result.status === "rejected");
-    if (failed) throw failed.reason;
-  };
-
+  // Build all normalized row payloads before touching the database so we can
+  // commit everything atomically via the Postgres RPC (or clean reverse-FK fallback).
   const bundlesRows = (rows.bundles || []).map((bundle) => ({
     id: bundle.id,
     name: bundle.name,
@@ -240,18 +206,24 @@ async function saveStateToSupabase(state, { intent } = {}) {
     created_at: normalizeDate(note.date || new Date()),
   }));
 
-  const categoriesRows = (rows.customCategories || [])
-    .filter((category) => category && String(category.name || "").trim())
-    .map((category) => {
-      const name = String(category.name).trim().replace(/\s+/g, " ");
-      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-      return {
-        id: category.id || `cat_${slug || "custom"}`,
-        name,
-        domain: category.domain === "general" || category.domain === "general_asset" ? "general_asset" : "pc_part",
-        created_at: normalizeDate(new Date()),
-      };
+  const seenCatIds = new Set();
+  const categoriesRows = [];
+  for (const category of rows.customCategories || []) {
+    if (!category || !String(category.name || "").trim()) continue;
+    const name = String(category.name).trim().replace(/\s+/g, " ");
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const domain = category.domain === "general" || category.domain === "general_asset" ? "general_asset" : "pc_part";
+    let id = category.id || `cat_${slug || "custom"}`;
+    if (seenCatIds.has(id)) id = `${id}_${domain}`;
+    if (seenCatIds.has(id)) continue;
+    seenCatIds.add(id);
+    categoriesRows.push({
+      id,
+      name,
+      domain,
+      created_at: normalizeDate(new Date()),
     });
+  }
 
   const partHistoryRows = [];
 
@@ -265,20 +237,89 @@ async function saveStateToSupabase(state, { intent } = {}) {
     }
   }
 
-  // Keep the existing full-state write, but send independent deletes together.
-  // Waiting for every result keeps the response and save indicator truthful.
+  // Preferred path: single atomic Postgres transaction via save_full_state RPC.
+  // Any error inside the RPC rolls back all deletes and inserts automatically.
+  if (typeof supabase.rpc === "function") {
+    const { data: rpcVersion, error: rpcError } = await supabase.rpc("save_full_state", {
+      payload: {
+        settings: settingsRows,
+        bundles: bundlesRows,
+        parts: partsRows,
+        builds: buildRows,
+        build_parts: buildPartsRows,
+        sales: salesRows,
+        expenses: expensesRows,
+        transactions: transactionsRows,
+        quick_notes: quickNotesRows,
+        custom_categories: categoriesRows,
+        part_history: partHistoryRows,
+      },
+    });
+    if (!rpcError) {
+      return { stateVersion: Number.isFinite(Number(rpcVersion)) ? Number(rpcVersion) : undefined };
+    }
+    const msg = String(rpcError.message || "");
+    const missingRpc = rpcError.code === "PGRST202" || msg.includes("save_full_state") && (msg.includes("Could not find") || msg.includes("does not exist"));
+    if (!missingRpc) {
+      throw new Error(`Atomic save failed (rolled back): ${msg}`);
+    }
+  }
+
+  // Fallback path (un-migrated DB or unit-test mocks): save settings, then delete in strict
+  // reverse foreign-key order (children -> parents -> bundles) before inserting forward.
+  const { error: settingsError } = await supabase
+    .from("app_settings")
+    .upsert(settingsRows, { onConflict: "id" });
+
+  if (settingsError) {
+    throw new Error(
+      `Failed to save app settings, balances, or theme: ${settingsError.message}`
+    );
+  }
+
+  const check = async (query, label) => {
+    const { error } = await query;
+
+    if (error) {
+      throw new Error(`${label}: ${error.message}`);
+    }
+  };
+
+  // If a newer column has not been added to the database yet (see the add_*.sql files), save the rows without
+  // it rather than failing after the delete above, which would lose them.
+  const insertWithOptionalColumns = async (table, tableRows, optionalColumns) => {
+    const result = await supabase.from(table).insert(tableRows);
+    if (result.error && optionalColumns.some((column) => (result.error.message || "").includes(column))) {
+      return supabase.from(table).insert(tableRows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => !optionalColumns.includes(key)))));
+    }
+    return result;
+  };
+  const insertExpenses = (expenseRows) => insertWithOptionalColumns("expenses", expenseRows, ["category"]);
+  const insertSales = (saleRows) => insertWithOptionalColumns("sales", saleRows, ["return_kind", "return_cost", "returned_at"]);
+
+  const checkBatch = async (operations) => {
+    const results = await Promise.allSettled(
+      operations.map(([query, label]) => check(query, label))
+    );
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) throw failed.reason;
+  };
+
+  // Delete children first, then parts & builds, then bundles so foreign keys never fail mid-delete.
   await checkBatch([
-    [supabase.from("bundles").delete().not("id", "is", null), "Delete bundles failed"],
-    [supabase.from("parts").delete().not("id", "is", null), "Delete parts failed"],
-    [supabase.from("builds").delete().not("id", "is", null), "Delete builds failed"],
     [supabase.from("build_parts").delete().not("build_id", "is", null), "Delete build parts failed"],
+    [supabase.from("part_history").delete().not("id", "is", null), "Delete part history failed"],
     [supabase.from("sales").delete().not("id", "is", null), "Delete sales failed"],
     [supabase.from("expenses").delete().not("id", "is", null), "Delete expenses failed"],
     [supabase.from("transactions").delete().not("id", "is", null), "Delete transactions failed"],
     [supabase.from("quick_notes").delete().not("id", "is", null), "Delete quick notes failed"],
     [supabase.from("custom_categories").delete().not("id", "is", null), "Delete categories failed"],
-    [supabase.from("part_history").delete().not("id", "is", null), "Delete part history failed"],
   ]);
+  await checkBatch([
+    [supabase.from("parts").delete().not("id", "is", null), "Delete parts failed"],
+    [supabase.from("builds").delete().not("id", "is", null), "Delete builds failed"],
+  ]);
+  await check(supabase.from("bundles").delete().not("id", "is", null), "Delete bundles failed");
 
   if (bundlesRows.length) {
     await check(supabase.from("bundles").insert(bundlesRows), "Save bundles failed");

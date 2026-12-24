@@ -16,7 +16,10 @@ export function useAppData() {
   // overwrite that shared palette with stale theme values. Incoming theme sync updates also
   // must not trigger an unnecessary full-state POST back to the server.
   const themeWritePending=useRef(false);
+  const themeWriteVersion=useRef(0);
   const skipNextStateSave=useRef(false);
+  const localRevision=useRef(0);
+  const savedRevision=useRef(0);
 
   const reload=useCallback(()=>{
     hasLoaded.current=false;
@@ -115,7 +118,10 @@ export function useAppData() {
         loadedState = recordNetWorthSnapshot(loadedState);
         // Skip the initial automatic POST /data write when opening the app changed nothing.
         if(hadTodaySnapshot && !themeWritePending.current){
+          savedRevision.current=localRevision.current;
           skipNextStateSave.current=true;
+        }else{
+          localRevision.current+=1;
         }
         setState(loadedState);
         setLoadStatus("ready");
@@ -149,7 +155,9 @@ export function useAppData() {
     }
     if(["SET_THEME_MODE","SET_ACTIVE_THEME_SLOT","SAVE_THEME_PALETTE_SLOT"].includes(action?.type)){
       themeWritePending.current=true;
+      themeWriteVersion.current+=1;
     }
+    localRevision.current+=1;
     setState(prev=>{
       const next=reducer(prev,action);
       if(next===prev || !SNAPSHOT_ACTIONS.has(action?.type)) return next;
@@ -171,6 +179,8 @@ export function useAppData() {
       setSaveStatus("saving");
       const saveIntent=pendingSaveIntent.current;
       const intentVersion=saveIntentVersion.current;
+      const revAtSave=localRevision.current;
+      const themeRevAtSave=themeWriteVersion.current;
       try{
         let payload=state;
         if(!themeWritePending.current){
@@ -210,10 +220,14 @@ export function useAppData() {
         }
         if(!response.ok)throw new Error(`Server returned ${response.status}`);
         const saved=await response.json().catch(()=>({}));
-        if(saved?.stateVersion!=null)stateVersionRef.current=Number(saved.stateVersion);
+        if(saved?.stateVersion!=null){
+          const nextVer=Number(saved.stateVersion);
+          if(Number.isFinite(nextVer))stateVersionRef.current=Math.max(stateVersionRef.current??-Infinity,nextVer);
+        }
+        savedRevision.current=Math.max(savedRevision.current,revAtSave);
         setSaveStatus("idle");
         if(saveIntentVersion.current===intentVersion)pendingSaveIntent.current=null;
-        if(themeWritePending.current)themeWritePending.current=false;
+        if(themeWritePending.current && themeWriteVersion.current===themeRevAtSave)themeWritePending.current=false;
       }catch(err){
         console.error("Failed to save data:",err);
         setSaveStatus("error");
@@ -246,7 +260,11 @@ export function useAppData() {
           const sameSlot=Number(prev.activeThemeSlot||1)===remoteSlot;
           const samePalettes=JSON.stringify(prev.themePaletteSlots||{})===JSON.stringify(remotePalettes||{});
           if(sameMode&&sameSlot&&samePalettes)return prev;
-          skipNextStateSave.current=true;
+          // Only skip the save effect when there are no unsaved local business edits pending;
+          // otherwise let the debounced save proceed with both the local edit and the latest theme.
+          if(localRevision.current===savedRevision.current){
+            skipNextStateSave.current=true;
+          }
           return {
             ...prev,
             themeMode:remoteMode,

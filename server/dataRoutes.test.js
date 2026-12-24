@@ -52,3 +52,50 @@ test("POST /data rejects stale client version with 409 before overwriting", asyn
   assert.equal(saveB.jsonBody.code, "STALE_STATE");
   assert.equal(saveCalls, 1);
 });
+
+test("POST /data serializes concurrent writes, rejects invalid version headers, and honors persisted stateVersion", async () => {
+  let inFlight = 0;
+  let maxConcurrent = 0;
+  let releaseFirst;
+  const firstStarted = new Promise((r) => { releaseFirst = r; });
+  let allowFirstFinish;
+  const firstGate = new Promise((r) => { allowFirstFinish = r; });
+
+  const app = makeMockApp();
+  registerDataRoutes(app, {
+    loadState: async () => ({ parts: [], stateVersion: 7 }),
+    loadTheme: async () => ({}),
+    saveState: async () => {
+      inFlight += 1;
+      maxConcurrent = Math.max(maxConcurrent, inFlight);
+      if (maxConcurrent === 1) {
+        releaseFirst();
+        await firstGate;
+      }
+      inFlight -= 1;
+      return { stateVersion: 8 };
+    },
+    hasDb: () => true,
+  });
+
+  // Invalid header -> 400
+  const bad = await app.call("POST", "/data", { headers: { "x-pc-trader-version": "abc" }, body: {} });
+  assert.equal(bad.statusCode, 400);
+
+  // Persisted version 7 survives restart
+  const loaded = await app.call("GET", "/data");
+  assert.equal(loaded.jsonBody.stateVersion, 7);
+
+  // Two concurrent saves both sending v7: first succeeds (v8), second waits in queue and gets 409
+  const p1 = app.call("POST", "/data", { headers: { "x-pc-trader-version": "7" }, body: { parts: [1] } });
+  await firstStarted;
+  const p2 = app.call("POST", "/data", { headers: { "x-pc-trader-version": "7" }, body: { parts: [2] } });
+  allowFirstFinish();
+
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.equal(r1.statusCode, 200);
+  assert.equal(r1.jsonBody.stateVersion, 8);
+  assert.equal(r2.statusCode, 409);
+  assert.equal(r2.jsonBody.code, "STALE_STATE");
+  assert.equal(maxConcurrent, 1);
+});
