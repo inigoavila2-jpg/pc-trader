@@ -1,4 +1,5 @@
 // What building a PC earns compared with selling its parts one by one, and which builds your stock could make.
+import { isRealPcBuild } from "./saleLanes.js";
 export const ESSENTIAL = ["CPU", "Motherboard", "RAM", "PSU", "Case"];
 export const OPTIONAL = ["GPU", "Storage", "Cooler"];
 const MIN_SOLD_BUILDS = 3; // fewer than this and a ratio would just be luck
@@ -42,6 +43,7 @@ export function buildRecord(sales, builds, parts) {
   const rows = [];
   for (const sale of sales) {
     if (!sale.buildId || sale.returned || sale.deleted) continue;
+    if (!isRealPcBuild(sale, builds, parts)) continue;
     const members = sale.buildPartsSnapshot?.length
       ? sale.buildPartsSnapshot
       : parts.filter((p) => builds.find((b) => b.id === sale.buildId)?.partIds?.includes(p.id));

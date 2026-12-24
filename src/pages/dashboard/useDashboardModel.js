@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { fmt, pct, localISODate } from "../../data/model.js";
+import { summarizeProfitByLane } from "../../data/saleLanes.js";
 import { useTheme } from "../../components/index.js";
 
 export function useDashboardModel(props) {
@@ -88,6 +89,7 @@ export function useDashboardModel(props) {
   const roi=periodCOGS>0?totalProfit/periodCOGS:0;
   const inventoryTurnoverRate=inventoryCost>0?periodCOGS/inventoryCost:0;
   const avgProfitPerSale=sales.length?totalProfit/sales.length:0;
+  const laneSummary=summarizeProfitByLane(sales,builds,parts,state.customCategories||[]);
   const highestProfitSale=sales.length?[...sales].sort((a,b)=>b.profit-a.profit)[0]:null;
 
   // ── OPERATIONAL: avg days to sell (all-time — needs the full sample to be stable) ──
@@ -199,5 +201,5 @@ export function useDashboardModel(props) {
   const periodLabel=period==="month"?"this month":period==="quarter"?"this quarter":"all time";
 
 
-  return { openLightbox, setTab, toast, dispatch, state, addingExpense, setAddingExpense, addingIncome, setAddingIncome, transferring, setTransferring, period, setPeriod, sortKey, setSortKey, sortDir, setSortDir, parts, bundles, builds, t, allSales, parseDate, now, inPeriod, sales, activeInventory, inventoryMarketValue, inventoryCost, businessBank, cashOnHand, totalLiquid, outstandingReceivables, totalDebt, netWorth, netWorthSnapshots, sixMonthNetWorthRows, previousNetWorth, netWorthDailyChange, fundsToRecover, isUnderCapital, available, inBuild, soldCount, totalCapitalAllTime, atRisk, recoveredCostAllTime, writeOffLoss, writeOffCount, DEAD_DAYS, deadInventory, deadInventoryValue, invested, recovered, periodCOGS, totalProfit, roi, inventoryTurnoverRate, avgProfitPerSale, highestProfitSale, holdDurations, avgDaysToSell, monthMap, monthRows, thisMonthKey, lastMonthDate, lastMonthKey, thisMonthProfit, lastMonthProfit, momGrowthPct, bestMonth, running, cumPoints, categoryProfit, categoryRows, maxCatProfit, insights, roiScore, turnoverScore, cashScore, growthScore, healthScore, healthTier, getDaysHeld, txRows, sortedTx, toggleSort, periodLabel };
+  return { openLightbox, setTab, toast, dispatch, state, addingExpense, setAddingExpense, addingIncome, setAddingIncome, transferring, setTransferring, period, setPeriod, sortKey, setSortKey, sortDir, setSortDir, parts, bundles, builds, t, allSales, parseDate, now, inPeriod, sales, activeInventory, inventoryMarketValue, inventoryCost, businessBank, cashOnHand, totalLiquid, outstandingReceivables, totalDebt, netWorth, netWorthSnapshots, sixMonthNetWorthRows, previousNetWorth, netWorthDailyChange, fundsToRecover, isUnderCapital, available, inBuild, soldCount, totalCapitalAllTime, atRisk, recoveredCostAllTime, writeOffLoss, writeOffCount, DEAD_DAYS, deadInventory, deadInventoryValue, invested, recovered, periodCOGS, totalProfit, roi, inventoryTurnoverRate, avgProfitPerSale, laneSummary, highestProfitSale, holdDurations, avgDaysToSell, monthMap, monthRows, thisMonthKey, lastMonthDate, lastMonthKey, thisMonthProfit, lastMonthProfit, momGrowthPct, bestMonth, running, cumPoints, categoryProfit, categoryRows, maxCatProfit, insights, roiScore, turnoverScore, cashScore, growthScore, healthScore, healthTier, getDaysHeld, txRows, sortedTx, toggleSort, periodLabel };
 }

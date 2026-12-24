@@ -1,13 +1,13 @@
 
 
 import { Wrench, Banknote, History as HistoryIcon, Search, Plus, Minus, ArrowLeftRight, Wallet, User, ClipboardList, StickyNote, Monitor, FileDown, ArrowDownUp, CalendarDays, SlidersHorizontal, PieChart, Undo2 } from "lucide-react";
-import { fmt, accountLabel } from "../../data/model.js";
+import { fmt, pct, accountLabel } from "../../data/model.js";
 import { SpendingView } from "./SpendingView.jsx";
 import { ReturnsView } from "./ReturnsView.jsx";
 import { FONT_DISPLAY, FONT_BODY, FONT_MONO, StatusBadge, PhotoThumb, ConfirmModal, Card, Btn, Inp, Sel, StatBox, PageHeader, Segmented, STATUS_COLOR_KEY, TransactionDetailSheet, EditSaleModal, ReturnReasonModal } from "../../components/index.js";
 
 export function HistoryContent({model}) {
-  const { jumpRequest, openLightbox, toast, dispatch, state, view, setView, walletFilter, setWalletFilter, sel, setSel, search, setSearch, typeFilter, setTypeFilter, dateFrom, setDateFrom, dateTo, setDateTo, plFilter, setPlFilter, viewingSale, setViewingSale, editingSale, setEditingSale, undoingSale, setUndoingSale, deletingSale, setDeletingSale, ledgerSort, setLedgerSort, ledgerFlow, setLedgerFlow, ledgerRange, setLedgerRange, t, part, allSales, activeSales, ledgerEntries, filteredLedgerEntries, filtered, totalRevenue, totalProfitAll, totalLosses, partsSoldCount, buildsSoldCount, avgProfit, catTotals, bestCategory, bestItem, undoSale, saveEdit, deleteRecordOnly, deleteAndReturnDisassemble, deleteAndReactivateBuild, exportCSV, statusOf } = model;
+  const { jumpRequest, openLightbox, toast, dispatch, state, view, setView, walletFilter, setWalletFilter, sel, setSel, search, setSearch, typeFilter, setTypeFilter, dateFrom, setDateFrom, dateTo, setDateTo, plFilter, setPlFilter, viewingSale, setViewingSale, editingSale, setEditingSale, undoingSale, setUndoingSale, deletingSale, setDeletingSale, ledgerSort, setLedgerSort, ledgerFlow, setLedgerFlow, ledgerRange, setLedgerRange, t, part, allSales, activeSales, ledgerEntries, filteredLedgerEntries, filtered, isFiltered, totalRevenue, totalProfitAll, totalLosses, partsSoldCount, buildsSoldCount, avgProfit, laneSummary, catTotals, bestCategory, bestItem, undoSale, saveEdit, deleteRecordOnly, deleteAndReturnDisassemble, deleteAndReactivateBuild, exportCSV, statusOf } = model;
   return (
     <div style={{display:"flex",flexDirection:"column",gap:16}}>
       {viewingSale&&(
@@ -170,16 +170,28 @@ export function HistoryContent({model}) {
       ):(
         <>
           {activeSales.length>0&&(
-            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10}}>
-              <StatBox label="Total revenue" value={fmt(totalRevenue)} color={t.positive}/>
-              <StatBox label="Total profit" value={fmt(totalProfitAll)} color={totalProfitAll>=0?t.positive:t.negative}/>
-              <StatBox label="Total losses" value={fmt(-totalLosses)} color={t.negative}/>
-              <StatBox label="Avg. profit / sale" value={fmt(avgProfit)}/>
-              <StatBox label="Parts sold" value={String(partsSoldCount)}/>
-              <StatBox label="Builds sold" value={String(buildsSoldCount)}/>
-              {bestCategory&&<StatBox label="Best category" value={bestCategory[0]} sub={`+${fmt(bestCategory[1])} profit`} color={t.info}/>}
-              {bestItem&&<StatBox label="Most profitable sale" value={bestItem.name} sub={`+${fmt(bestItem.profit)}`} color={t.info}/>}
-            </div>
+            <>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10}}>
+                <StatBox label="Total revenue" value={fmt(totalRevenue)} color={t.positive} sub={isFiltered?"filtered view":undefined}/>
+                <StatBox label="Total profit" value={fmt(totalProfitAll)} color={totalProfitAll>=0?t.positive:t.negative} sub={isFiltered?"filtered view":undefined}/>
+                <StatBox label="Total losses" value={fmt(-totalLosses)} color={t.negative}/>
+                <StatBox label="Avg. profit / sale" value={fmt(Math.round(avgProfit))} sub={isFiltered?"filtered view":"blended"}/>
+                <StatBox label="Parts sold" value={String(partsSoldCount)}/>
+                <StatBox label="Builds sold" value={String(buildsSoldCount)}/>
+                {bestCategory&&<StatBox label="Best category" value={bestCategory[0]} sub={`+${fmt(bestCategory[1])} profit`} color={t.info}/>}
+                {bestItem&&<StatBox label="Most profitable sale" value={bestItem.name} sub={`+${fmt(bestItem.profit)}`} color={t.info}/>}
+              </div>
+              {!isFiltered&&laneSummary.rows.length>1&&(
+                <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10}}>
+                  {laneSummary.rows.map((lane)=>(
+                    <StatBox key={lane.key} label={`${lane.label} avg.`}
+                      value={`${lane.avgProfit>=0?"+":""}${fmt(Math.round(lane.avgProfit))}`}
+                      sub={`${lane.count} sold · ${pct(lane.roi)} ROI`}
+                      color={lane.avgProfit>=0?t.positive:t.warning}/>
+                  ))}
+                </div>
+              )}
+            </>
           )}
 
           <Inp value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search by item or buyer name…" icon={Search} aria-label="Search transactions"/>

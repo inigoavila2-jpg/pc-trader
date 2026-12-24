@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { today, normalizeAccount } from "../../data/model.js";
+import { summarizeProfitByLane } from "../../data/saleLanes.js";
 import { useTheme } from "../../components/index.js";
 
 export function useHistoryModel(props) {
@@ -115,20 +116,23 @@ export function useHistoryModel(props) {
     return true;
   });
 
-  const totalRevenue=activeSales.reduce((s,x)=>s+x.salePrice,0);
-  const totalProfitAll=activeSales.reduce((s,x)=>s+x.profit,0);
-  const totalLosses=activeSales.filter(s=>s.profit<0).reduce((s,x)=>s+Math.abs(x.profit),0);
-  const partsSoldCount=activeSales.filter(s=>!s.buildId).length;
-  const buildsSoldCount=activeSales.filter(s=>s.buildId).length;
-  const avgProfit=activeSales.length?totalProfitAll/activeSales.length:0;
+  const isFiltered=Boolean(search||dateFrom||dateTo||plFilter!=="all"||typeFilter==="part"||typeFilter==="build");
+  const statsSales=(typeFilter==="returned"||typeFilter==="deleted")?activeSales:filtered;
+  const totalRevenue=statsSales.reduce((s,x)=>s+x.salePrice,0);
+  const totalProfitAll=statsSales.reduce((s,x)=>s+x.profit,0);
+  const totalLosses=statsSales.filter(s=>s.profit<0).reduce((s,x)=>s+Math.abs(x.profit),0);
+  const partsSoldCount=statsSales.filter(s=>!s.buildId).length;
+  const buildsSoldCount=statsSales.filter(s=>s.buildId).length;
+  const avgProfit=statsSales.length?totalProfitAll/statsSales.length:0;
+  const laneSummary=summarizeProfitByLane(statsSales,state.builds||[],state.parts||[],state.customCategories||[]);
   const catTotals={};
-  activeSales.forEach(s=>{
+  statsSales.forEach(s=>{
     const p=state.parts.find(p=>p.id===s.partId);
     const cat=p?.category||(s.buildId?"Build":"Other");
     catTotals[cat]=(catTotals[cat]||0)+s.profit;
   });
   const bestCategory=Object.entries(catTotals).sort((a,b)=>b[1]-a[1])[0];
-  const bestItem=[...activeSales].sort((a,b)=>b.profit-a.profit)[0];
+  const bestItem=[...statsSales].sort((a,b)=>b.profit-a.profit)[0];
 
   const undoSale=({kind,reason,cost,disposition:buildDisposition})=>{
     dispatch({type:"UNDO_SALE",saleId:undoingSale.id,reason,kind,returnCost:cost,buildDisposition});
@@ -178,5 +182,5 @@ export function useHistoryModel(props) {
   const statusOf=s=>s.deleted?"deleted":s.returned?"returned":"completed";
 
 
-  return { jumpRequest, openLightbox, toast, dispatch, state, view, setView, walletFilter, setWalletFilter, sel, setSel, search, setSearch, typeFilter, setTypeFilter, dateFrom, setDateFrom, dateTo, setDateTo, plFilter, setPlFilter, viewingSale, setViewingSale, editingSale, setEditingSale, undoingSale, setUndoingSale, deletingSale, setDeletingSale, ledgerSort, setLedgerSort, ledgerFlow, setLedgerFlow, ledgerRange, setLedgerRange, t, part, allSales, activeSales, ledgerEntries, filteredLedgerEntries, filtered, totalRevenue, totalProfitAll, totalLosses, partsSoldCount, buildsSoldCount, avgProfit, catTotals, bestCategory, bestItem, undoSale, saveEdit, deleteRecordOnly, deleteAndReturnDisassemble, deleteAndReactivateBuild, exportCSV, statusOf };
+  return { jumpRequest, openLightbox, toast, dispatch, state, view, setView, walletFilter, setWalletFilter, sel, setSel, search, setSearch, typeFilter, setTypeFilter, dateFrom, setDateFrom, dateTo, setDateTo, plFilter, setPlFilter, viewingSale, setViewingSale, editingSale, setEditingSale, undoingSale, setUndoingSale, deletingSale, setDeletingSale, ledgerSort, setLedgerSort, ledgerFlow, setLedgerFlow, ledgerRange, setLedgerRange, t, part, allSales, activeSales, ledgerEntries, filteredLedgerEntries, filtered, isFiltered, totalRevenue, totalProfitAll, totalLosses, partsSoldCount, buildsSoldCount, avgProfit, laneSummary, catTotals, bestCategory, bestItem, undoSale, saveEdit, deleteRecordOnly, deleteAndReturnDisassemble, deleteAndReactivateBuild, exportCSV, statusOf };
 }

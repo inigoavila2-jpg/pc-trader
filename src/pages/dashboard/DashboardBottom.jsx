@@ -5,7 +5,7 @@ import { fmt, pct, today } from "../../data/model.js";
 import { FONT_DISPLAY, FONT_MONO, Card, Btn, IconBtn, SectionHeader, ProfitAreaChart, HealthScoreRing, SortHeader } from "../../components/index.js";
 
 export function DashboardBottom({model}) {
-  const { openLightbox, setTab, toast, dispatch, state, addingExpense, setAddingExpense, addingIncome, setAddingIncome, transferring, setTransferring, period, setPeriod, sortKey, setSortKey, sortDir, setSortDir, parts, bundles, builds, t, allSales, parseDate, now, inPeriod, sales, activeInventory, inventoryMarketValue, inventoryCost, businessBank, cashOnHand, totalLiquid, outstandingReceivables, totalDebt, netWorth, netWorthSnapshots, sixMonthNetWorthRows, previousNetWorth, netWorthDailyChange, fundsToRecover, isUnderCapital, available, inBuild, soldCount, totalCapitalAllTime, atRisk, recoveredCostAllTime, writeOffLoss, writeOffCount, DEAD_DAYS, deadInventory, deadInventoryValue, invested, recovered, periodCOGS, totalProfit, roi, inventoryTurnoverRate, avgProfitPerSale, highestProfitSale, holdDurations, avgDaysToSell, monthMap, monthRows, thisMonthKey, lastMonthDate, lastMonthKey, thisMonthProfit, lastMonthProfit, momGrowthPct, bestMonth, running, cumPoints, categoryProfit, categoryRows, maxCatProfit, insights, roiScore, turnoverScore, cashScore, growthScore, healthScore, healthTier, getDaysHeld, txRows, sortedTx, toggleSort, periodLabel } = model;
+  const { openLightbox, setTab, toast, dispatch, state, addingExpense, setAddingExpense, addingIncome, setAddingIncome, transferring, setTransferring, period, setPeriod, sortKey, setSortKey, sortDir, setSortDir, parts, bundles, builds, t, allSales, parseDate, now, inPeriod, sales, activeInventory, inventoryMarketValue, inventoryCost, businessBank, cashOnHand, totalLiquid, outstandingReceivables, totalDebt, netWorth, netWorthSnapshots, sixMonthNetWorthRows, previousNetWorth, netWorthDailyChange, fundsToRecover, isUnderCapital, available, inBuild, soldCount, totalCapitalAllTime, atRisk, recoveredCostAllTime, writeOffLoss, writeOffCount, DEAD_DAYS, deadInventory, deadInventoryValue, invested, recovered, periodCOGS, totalProfit, roi, inventoryTurnoverRate, avgProfitPerSale, laneSummary, highestProfitSale, holdDurations, avgDaysToSell, monthMap, monthRows, thisMonthKey, lastMonthDate, lastMonthKey, thisMonthProfit, lastMonthProfit, momGrowthPct, bestMonth, running, cumPoints, categoryProfit, categoryRows, maxCatProfit, insights, roiScore, turnoverScore, cashScore, growthScore, healthScore, healthTier, getDaysHeld, txRows, sortedTx, toggleSort, periodLabel } = model;
   return (<>
       {/* ── Group: Inventory & performance ── */}
       <div style={{display:"flex",flexDirection:"column",gap:14,marginTop:14}}>
@@ -62,7 +62,7 @@ export function DashboardBottom({model}) {
             <div>
               <div style={{fontSize:11,color:t.textMuted,marginBottom:3}}>Avg. profit / sale</div>
               <div style={{fontSize:16,fontWeight:700,color:avgProfitPerSale>=0?t.positive:t.warning,fontFamily:FONT_MONO}}>{sales.length?`${avgProfitPerSale>=0?"+":""}${fmt(Math.round(avgProfitPerSale))}`:"—"}</div>
-              <div style={{fontSize:10,color:t.textFaint,marginTop:3}}>{periodLabel}</div>
+              <div style={{fontSize:10,color:t.textFaint,marginTop:3}}>blended · {periodLabel}</div>
             </div>
             <div>
               <div style={{fontSize:11,color:t.textMuted,marginBottom:3}}>Highest profit sale</div>
@@ -70,6 +70,25 @@ export function DashboardBottom({model}) {
               <div style={{fontSize:10,color:t.textFaint,marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{highestProfitSale?highestProfitSale.name:periodLabel}</div>
             </div>
           </div>
+
+          {laneSummary.rows.length>0&&(
+            <div style={{marginTop:16,paddingTop:14,borderTop:`1px solid ${t.border}`}}>
+              <div style={{fontSize:11,fontWeight:600,color:t.textMuted,marginBottom:10}}>Avg. profit by lane · {periodLabel}</div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:10}}>
+                {laneSummary.rows.map((lane)=>(
+                  <div key={lane.key} style={{background:t.surfaceSunken,border:`1px solid ${t.border}`,borderRadius:10,padding:"10px 12px"}}>
+                    <div style={{fontSize:11,color:t.textMuted,fontWeight:600}}>{lane.label}</div>
+                    <div style={{fontSize:15.5,fontWeight:700,fontFamily:FONT_MONO,color:lane.avgProfit>=0?t.positive:t.warning,marginTop:4}}>
+                      {lane.avgProfit>=0?"+":""}{fmt(Math.round(lane.avgProfit))}
+                    </div>
+                    <div style={{fontSize:10.5,color:t.textFaint,marginTop:3,fontFamily:FONT_MONO}}>
+                      {lane.count} sold · {pct(lane.roi)} ROI
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </Card>
 
         {categoryRows.length>0&&(
